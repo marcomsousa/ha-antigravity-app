@@ -167,25 +167,58 @@ Reset event types:
 
 > **Note:** Home Assistant renders `timestamp` entities in your configured local timezone. Reset timestamps report `unknown` when a bucket is at `100%` remaining and no reset window is active. Event messages are published non-retained so restarts never replay old resets.
 
-Example Home Assistant automation notifying on any quota reset:
+Example Home Assistant automation notifying on **weekly resets** or **Google bonus/free resets** (ignoring routine 5-hour resets and explaining what was reset; replace `notify.notify` with your preferred notification service, such as a mobile app or Telegram):
 
 ```yaml
-alias: "Notify on Antigravity quota reset"
+alias: "Antigravity Quota Reset Notification"
+description: "Notify on scheduled weekly quota resets or early bonus resets from Google."
+mode: queued
+max: 5
 triggers:
   - trigger: state
     entity_id: event.antigravity_quota_reset
     not_from:
       - unavailable
+    not_to:
+      - unavailable
       - unknown
+conditions:
+  - condition: or
+    conditions:
+      - condition: state
+        entity_id: event.antigravity_quota_reset
+        attribute: event_type
+        state: bonus_reset
+      - condition: template
+        value_template: >-
+          {{ 'weekly' in (state_attr('event.antigravity_quota_reset', 'windows') or []) }}
 actions:
   - action: notify.notify
     data:
-      title: "Antigravity quota reset"
+      title: >-
+        {%- set et = state_attr('event.antigravity_quota_reset', 'event_type') -%}
+        {%- if et == 'bonus_reset' -%}Antigravity Bonus Quota Reset{%- else -%}Antigravity Weekly Quota Reset{%- endif -%}
       message: >-
-        {{ state_attr('event.antigravity_quota_reset', 'groups') | join(', ') }}
-        ({{ state_attr('event.antigravity_quota_reset', 'windows') | join(', ') }})
-        reset to 100%
-        ({{ state_attr('event.antigravity_quota_reset', 'event_type') }}).
+        {%- set et = state_attr('event.antigravity_quota_reset', 'event_type') -%}
+        {%- set groups = state_attr('event.antigravity_quota_reset', 'groups') or [] -%}
+        {%- set windows = state_attr('event.antigravity_quota_reset', 'windows') or [] -%}
+        {%- set resets = state_attr('event.antigravity_quota_reset', 'resets') or [] -%}
+        {%- if resets -%}
+        {%- if et == 'bonus_reset' -%}Google bonus/free quota reset detected ({{ groups | join(', ') }} — {{ windows | join(', ') }}).
+        {%- else -%}Scheduled weekly quota reset completed ({{ groups | join(', ') }} — {{ windows | join(', ') }}).
+        {%- endif -%}
+        {{ '\n\nReset details:\n' }}
+        {%- for r in resets -%}
+        - {{ r.group }} ({{ r.window }}): {{ r.previous_remaining }}% -> {{ r.remaining }}%{{ '\n' }}
+        {%- endfor -%}
+        {{ '\nCurrent quotas:\n' }}
+        - Gemini Weekly: {{ states('sensor.antigravity_gemini_weekly_remaining') }}%
+        - Gemini 5h: {{ states('sensor.antigravity_gemini_5h_remaining') }}%
+        - Claude/GPT Weekly: {{ states('sensor.antigravity_3p_weekly_remaining') }}%
+        - Claude/GPT 5h: {{ states('sensor.antigravity_3p_5h_remaining') }}%
+        {%- else -%}
+        Manual test (no quota reset recorded yet).
+        {%- endif -%}
 ```
 
 ## Web UI Console
