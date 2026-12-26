@@ -34,13 +34,13 @@ All persistent state lives strictly inside the App's isolated `/data` volume (`/
 | `agent_mode` | `default` | Default agent execution mode (`default`, `accept-edits`, or `plan`). |
 | `tool_permission` | `request-review` | Default tool approval policy (`strict`, `request-review`, `proceed-in-sandbox`, or `always-proceed`). |
 | `retention_days` | `0` | Automatically delete saved conversations older than this many days (`0` disables automatic cleanup; max `365`). |
-| `usage_poll_interval` | `300` | Interval in seconds to run official `agy usage --json` and publish outbound MQTT Auto-Discovery sensors (`0` disables). |
+| `usage_poll_interval` | `300` | Interval in seconds to run official `agy usage --json` and publish outbound MQTT Auto-Discovery sensors and quota reset triggers (`scheduled_reset` / `bonus_reset`; `0` disables). |
 | `log_level` | `info` | Controller logging verbosity (`debug`, `info`, `warning`, or `error`). |
 | `mqtt` | `server: mqtt://core-mosquitto`, `base_topic: antigravity` | Optional outbound-only MQTT settings (`server`, `ca`, `key`, `cert`, `user`, `password`, `base_topic`). Defaults to port `1883` (`mqtt://`) or `8883` (`mqtts://`). |
 
 ## Documentation & Troubleshooting
 
-See [antigravity_remote/DOCS.md](antigravity_remote/DOCS.md) for detailed setup instructions, Business pairing links, conversation maintenance, isolation guarantees, and troubleshooting steps.
+See [antigravity_remote/DOCS.md](antigravity_remote/DOCS.md) for detailed configuration options, first-time sign-in, Business pairing links, quota reset automation triggers, conversation maintenance, and troubleshooting steps.
 
 ## Supported Architectures
 

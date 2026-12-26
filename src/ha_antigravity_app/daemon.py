@@ -9,6 +9,7 @@ import signal
 import subprocess
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
@@ -23,9 +24,14 @@ from ha_antigravity_app.config import (
 from ha_antigravity_app.mqtt import MqttError, publish_messages
 from ha_antigravity_app.settings import DEFAULT_SETTINGS_PATH, sync_settings
 from ha_antigravity_app.usage import (
+    QuotaResetEvent,
     UsageSnapshot,
     build_discovery_and_state_messages,
+    detect_quota_resets,
+    has_due_reset_time,
+    load_usage_state,
     parse_usage_output,
+    save_usage_state,
 )
 
 if TYPE_CHECKING:
@@ -35,6 +41,7 @@ if TYPE_CHECKING:
 DEFAULT_HOME_DIR = Path("/data/home")
 DEFAULT_WORKSPACE_DIR = Path("/data/workspace")
 DEFAULT_AGY_BIN = "agy"
+RESET_REPOLL_COOLDOWN_SECONDS = 60.0
 
 SAFE_ENV_KEYS = frozenset(
     {
@@ -146,11 +153,13 @@ class RemoteControlDaemon:
         home_dir: Path = DEFAULT_HOME_DIR,
         workspace_dir: Path = DEFAULT_WORKSPACE_DIR,
         settings_path: Path = DEFAULT_SETTINGS_PATH,
+        usage_state_path: Path | None = None,
         agy_bin: str = DEFAULT_AGY_BIN,
         runner: AgyRunner = run_agy,
         mqtt_publisher: MqttPublisher = publish_messages,
         stop_event: threading.Event | None = None,
         monotonic_fn: Callable[[], float] = time.monotonic,
+        now_fn: Callable[[], datetime] = lambda: datetime.now(UTC),
         status_interval: float = 30.0,
         initial_backoff: float = 5.0,
         max_backoff: float = 300.0,
@@ -162,11 +171,17 @@ class RemoteControlDaemon:
         self.home_dir = home_dir
         self.workspace_dir = workspace_dir
         self.settings_path = settings_path
+        self.usage_state_path = (
+            home_dir / ".gemini" / "antigravity-cli" / "usage-state.json"
+            if usage_state_path is None
+            else usage_state_path
+        )
         self.agy_bin = agy_bin
         self.runner = runner
         self.mqtt_publisher = mqtt_publisher
         self.stop_event = threading.Event() if stop_event is None else stop_event
         self.monotonic_fn = monotonic_fn
+        self.now_fn = now_fn
         self.status_interval = status_interval
         self.initial_backoff = initial_backoff
         self.max_backoff = max_backoff
@@ -180,8 +195,11 @@ class RemoteControlDaemon:
         self._error_backoff = initial_backoff
         self._last_retention_at: float | None = None
         self._last_usage_publish_at: float | None = None
+        self._last_usage_poll_utc: datetime | None = None
         self._last_mqtt_state: tuple[bool, bool] | None = None
-        self._last_usage_snapshot: UsageSnapshot | None = None
+        self._last_usage_snapshot: UsageSnapshot | None = load_usage_state(
+            self.usage_state_path
+        )
         self._agy_version: str | None = None
         self._mqtt_error_logged = False
 
@@ -274,32 +292,55 @@ class RemoteControlDaemon:
             return False
 
         now = self.monotonic_fn()
+        now_utc = self.now_fn().astimezone(UTC)
         state = (logged_in, running)
         interval_due = (
             self._last_usage_publish_at is None
             or now - self._last_usage_publish_at >= self.config.usage_poll_interval
         )
+        reset_cooldown_elapsed = (
+            self._last_usage_publish_at is None
+            or now - self._last_usage_publish_at >= RESET_REPOLL_COOLDOWN_SECONDS
+        )
+        reset_due = (
+            logged_in
+            and availability == "online"
+            and reset_cooldown_elapsed
+            and has_due_reset_time(
+                self._last_usage_snapshot,
+                now=now_utc,
+                last_poll_utc=self._last_usage_poll_utc,
+            )
+        )
         state_changed = state != self._last_mqtt_state
-        if not (force or interval_due or state_changed):
+        if not (force or interval_due or reset_due or state_changed):
             return False
 
         should_fetch_usage = (
-            logged_in and availability == "online" and (force or interval_due)
+            logged_in
+            and availability == "online"
+            and (force or interval_due or reset_due)
         )
+        candidate_snapshot = self._last_usage_snapshot
+        reset_events: tuple[QuotaResetEvent, ...] = ()
         if should_fetch_usage:
-            snapshot = self.fetch_usage()
-            if snapshot is not None:
-                self._last_usage_snapshot = snapshot
-        elif not logged_in:
-            self._last_usage_snapshot = None
+            fetched = self.fetch_usage()
+            if fetched is not None:
+                reset_events = detect_quota_resets(
+                    self._last_usage_snapshot,
+                    fetched,
+                    now=now_utc,
+                )
+                candidate_snapshot = fetched
 
         messages = build_discovery_and_state_messages(
             config=self.config,
-            snapshot=self._last_usage_snapshot,
+            snapshot=candidate_snapshot if logged_in else None,
             running=running,
             logged_in=logged_in,
             agy_version=self.get_agy_version(),
             availability=availability,
+            reset_events=reset_events,
         )
         try:
             self.mqtt_publisher(self.config.mqtt, messages)
@@ -311,6 +352,24 @@ class RemoteControlDaemon:
 
         if should_fetch_usage:
             self._last_usage_publish_at = now
+            self._last_usage_poll_utc = now_utc
+            if (
+                candidate_snapshot is not None
+                and candidate_snapshot is not self._last_usage_snapshot
+            ):
+                self._last_usage_snapshot = candidate_snapshot
+                for event in reset_events:
+                    LOGGER.info(
+                        "Detected %s for %s (%.1f%% -> %.1f%%).",
+                        event.event_type,
+                        event.bucket_id,
+                        event.previous_remaining,
+                        event.remaining,
+                    )
+                try:
+                    save_usage_state(candidate_snapshot, self.usage_state_path)
+                except OSError as exc:
+                    LOGGER.warning("Failed to persist usage state: %s", exc)
         if self._mqtt_error_logged:
             LOGGER.info("MQTT publish recovered.")
             self._mqtt_error_logged = False

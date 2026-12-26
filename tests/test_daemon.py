@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import signal
 import subprocess
 import threading
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from ha_antigravity_app import daemon as daemon_mod
@@ -488,3 +490,175 @@ def test_daemon_mqtt_publish_interval_error_and_offline(
     daemon.stop_remote_control()
     last_topics = {t: p for t, p, _ in published[-1]}
     assert last_topics["antigravity/home_assistant/availability"] == "offline"
+
+
+def _make_usage_json(remaining: float, reset_time: str | None) -> str:
+    bucket: dict[str, object] = {
+        "id": "gemini-5h",
+        "window": "5h",
+        "remaining_fraction": remaining / 100.0,
+    }
+    if reset_time is not None:
+        bucket["reset_time"] = reset_time
+    return json.dumps(
+        {
+            "command": {
+                "data": {
+                    "groups": [{"name": "Gemini Models", "buckets": [bucket]}],
+                }
+            }
+        }
+    )
+
+
+def test_daemon_quota_reset_events_persistence_and_repoll(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caplog.set_level("INFO")
+    mono = {"t": 0.0}
+    wall = {"dt": datetime(2026, 12, 26, 18, 0, 0, tzinfo=UTC)}
+    usage_reply = {"json": _make_usage_json(50.0, "2026-12-26T22:00:00Z")}
+    published: list[list[tuple[str, str, bool]]] = []
+    fail_publish = {"value": False}
+    state_path = tmp_path / "home" / ".gemini" / "antigravity-cli" / "usage-state.json"
+
+    def runner(
+        args: Sequence[str],
+        *,
+        cwd: Path,
+        env: Mapping[str, str],
+        agy_bin: str = "agy",
+        timeout: float = 60.0,
+    ) -> subprocess.CompletedProcess[str]:
+        cmd = tuple(args)
+        if cmd == ("--version",):
+            return _completed(args, 0, stdout="1.6.4\n")
+        if cmd == ("usage", "--json"):
+            return _completed(args, 0, stdout=usage_reply["json"])
+        return _completed(args, 0)
+
+    def publisher(
+        config: MqttConfig,
+        messages: Sequence[tuple[str, str, bool]],
+    ) -> None:
+        del config
+        if fail_publish["value"]:
+            raise MqttError("broker unreachable")
+        published.append(list(messages))
+
+    daemon = RemoteControlDaemon(
+        AppConfig(
+            usage_poll_interval=300,
+            mqtt=MqttConfig(server="mqtt://core-mosquitto"),
+        ),
+        home_dir=tmp_path / "home",
+        workspace_dir=tmp_path / "workspace",
+        settings_path=tmp_path / "settings.json",
+        usage_state_path=state_path,
+        runner=runner,
+        mqtt_publisher=publisher,
+        monotonic_fn=lambda: mono["t"],
+        now_fn=lambda: wall["dt"],
+    )
+
+    # First poll establishes baseline and saves usage-state.json with zero reset events
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
+    assert state_path.exists()
+    assert not any("/events/" in t for t, _, _ in published[-1])
+
+    # Google bonus reset while broker is down: baseline MUST NOT advance
+    usage_reply["json"] = _make_usage_json(100.0, None)
+    mono["t"] += 300.0
+    fail_publish["value"] = True
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is False
+
+    # Retry succeeds and delivers bonus_reset on both topics with retain=False
+    fail_publish["value"] = False
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
+    evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
+    assert len(evt_msgs) == 2
+    for topic, payload, retain in evt_msgs:
+        assert retain is False
+        assert payload["event_type"] == "bonus_reset"
+        assert payload["previous_remaining"] == 50.0
+        assert payload["remaining"] == 100.0
+        assert topic.endswith(("gemini_5h_reset", "quota_reset"))
+    assert any(
+        "Detected bonus_reset for gemini_5h" in r.message for r in caplog.records
+    )
+
+    # Usage drops to 40% with reset at 22:00Z
+    usage_reply["json"] = _make_usage_json(40.0, "2026-12-26T22:00:00Z")
+    mono["t"] += 300.0
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
+
+    # Prompt re-poll fires when now_utc crosses 22:00Z after 60s cooldown (< 300s)
+    usage_reply["json"] = _make_usage_json(100.0, "2026-12-27T03:00:00Z")
+    wall["dt"] = datetime(2026, 12, 26, 22, 0, 10, tzinfo=UTC)
+    mono["t"] += 30.0
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is False
+    mono["t"] += 35.0
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
+    evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
+    assert len(evt_msgs) == 2
+    assert all(p["event_type"] == "scheduled_reset" and not r for _, p, r in evt_msgs)
+
+    # Simulate App restart with unchanged usage -> no duplicate event
+    restarted_same = RemoteControlDaemon(
+        AppConfig(
+            usage_poll_interval=300,
+            mqtt=MqttConfig(server="mqtt://core-mosquitto"),
+        ),
+        home_dir=tmp_path / "home",
+        workspace_dir=tmp_path / "workspace",
+        settings_path=tmp_path / "settings.json",
+        usage_state_path=state_path,
+        runner=runner,
+        mqtt_publisher=publisher,
+        monotonic_fn=lambda: mono["t"],
+        now_fn=lambda: wall["dt"],
+    )
+    assert restarted_same.maybe_publish_mqtt(logged_in=True, running=True) is True
+    assert not any("/events/" in t for t, _, _ in published[-1])
+
+    # Consume down to 30%, save error is handled gracefully
+    usage_reply["json"] = _make_usage_json(30.0, "2026-12-27T03:00:00Z")
+    mono["t"] += 300.0
+    with monkeypatch.context() as ctx:
+        ctx.setattr(
+            daemon_mod,
+            "save_usage_state",
+            lambda _s, _p: (_ for _ in ()).throw(OSError("readonly")),
+        )
+        assert restarted_same.maybe_publish_mqtt(logged_in=True, running=True) is True
+    assert any("Failed to persist usage state" in r.message for r in caplog.records)
+
+    # Persist 30% state, then simulate scheduled reset occurring while App was stopped
+    usage_reply["json"] = _make_usage_json(30.0, "2026-12-27T03:00:00Z")
+    mono["t"] += 300.0
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
+
+    wall["dt"] = datetime(2026, 12, 27, 3, 5, 0, tzinfo=UTC)
+    usage_reply["json"] = _make_usage_json(100.0, None)
+    restarted_after_reset = RemoteControlDaemon(
+        AppConfig(
+            usage_poll_interval=300,
+            mqtt=MqttConfig(server="mqtt://core-mosquitto"),
+        ),
+        home_dir=tmp_path / "home",
+        workspace_dir=tmp_path / "workspace",
+        settings_path=tmp_path / "settings.json",
+        usage_state_path=state_path,
+        runner=runner,
+        mqtt_publisher=publisher,
+        monotonic_fn=lambda: mono["t"],
+        now_fn=lambda: wall["dt"],
+    )
+    assert (
+        restarted_after_reset.maybe_publish_mqtt(logged_in=True, running=True) is True
+    )
+    evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
+    assert len(evt_msgs) == 2
+    assert all(p["event_type"] == "scheduled_reset" and not r for _, p, r in evt_msgs)

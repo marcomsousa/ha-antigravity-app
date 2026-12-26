@@ -132,7 +132,7 @@ To disable MQTT publishing completely, either set `usage_poll_interval: 0` or le
 usage_poll_interval: 0
 ```
 
-### MQTT Auto-Discovery Sensors
+### MQTT Auto-Discovery Sensors & Reset Triggers
 
 When `mqtt.server` is configured, `usage_poll_interval` is greater than `0`, and the Home Assistant **MQTT** integration is active, a **Google Antigravity Remote Control** device is automatically discovered with the following entities (shown with default `base_topic: antigravity`):
 
@@ -147,8 +147,41 @@ When `mqtt.server` is configured, `usage_poll_interval` is greater than `0`, and
 | `sensor.antigravity_3p_weekly_reset` | `timestamp` | Next Claude and GPT weekly quota reset time |
 | `sensor.antigravity_3p_5h_remaining` | `%` | Claude and GPT models 5-hour quota remaining |
 | `sensor.antigravity_3p_5h_reset` | `timestamp` | Next Claude and GPT 5-hour quota reset time |
+| `event.antigravity_quota_reset` | `event` | Fires whenever any quota bucket resets (`scheduled_reset`, `bonus_reset`) |
+| `event.antigravity_gemini_weekly_quota_reset` | `event` | Fires when Gemini weekly quota resets |
+| `event.antigravity_gemini_5h_quota_reset` | `event` | Fires when Gemini 5-hour quota resets |
+| `event.antigravity_3p_weekly_quota_reset` | `event` | Fires when Claude and GPT weekly quota resets |
+| `event.antigravity_3p_5h_quota_reset` | `event` | Fires when Claude and GPT 5-hour quota resets |
 
-> **Note:** Home Assistant renders `timestamp` entities in your configured local timezone. Reset timestamps report `unknown` when a bucket is at `100%` remaining and no reset window is active.
+Matching Home Assistant **Device** triggers are also registered under the **Antigravity Remote Control** device (`quota_reset` and `<bucket_id>_quota_reset`).
+
+Reset event types:
+
+- `scheduled_reset` — Triggered when quota restores to `100.0%` (or rolls into a new window) at the scheduled reset date/time. The App automatically runs a prompt re-poll shortly after a bucket's reset timestamp passes.
+- `bonus_reset` — Triggered when quota restores to `100.0%` before the scheduled reset time (for example, a free or bonus reset granted by Google).
+
+> **Note:** Home Assistant renders `timestamp` entities in your configured local timezone. Reset timestamps report `unknown` when a bucket is at `100%` remaining and no reset window is active. Event messages are published non-retained so restarts never replay old resets.
+
+Example Home Assistant automation notifying on any quota reset:
+
+```yaml
+alias: "Notify on Antigravity quota reset"
+triggers:
+  - trigger: state
+    entity_id: event.antigravity_quota_reset
+    not_from:
+      - unavailable
+      - unknown
+actions:
+  - action: notify.notify
+    data:
+      title: "Antigravity quota reset"
+      message: >-
+        {{ state_attr('event.antigravity_quota_reset', 'group') }}
+        ({{ state_attr('event.antigravity_quota_reset', 'window') }})
+        reset to {{ state_attr('event.antigravity_quota_reset', 'remaining') }}%
+        ({{ state_attr('event.antigravity_quota_reset', 'event_type') }}).
+```
 
 ## Web UI Console
 
