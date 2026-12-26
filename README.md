@@ -58,6 +58,8 @@ All persistent state lives strictly inside the App's isolated `/data` volume (`/
 
 > **Requires MQTT:** Home Assistant sensors (`sensor.antigravity_*`, `binary_sensor.antigravity_remote_control`) and the `event.antigravity_quota_reset` trigger **only work when MQTT is enabled** (`mqtt.enabled: true`, `mqtt.server` configured, `usage_poll_interval > 0`, and the Home Assistant **MQTT** integration active).
 
+![Home Assistant Antigravity Remote Control MQTT Device Overview](docs/mqtt-device-overview.png)
+
 Filter directly in the Home Assistant UI using `event_type` (`weekly_reset`, `5h_reset`, or `bonus_reset`) and customize the message in any language. Replace `notify.notify` with your preferred notification service (such as a mobile app or Telegram):
 
 ```yaml
