@@ -313,7 +313,7 @@ def test_build_discovery_and_state_messages() -> None:
         instance_name="home-assistant",
         mqtt=MqttConfig(server="mqtt://core-mosquitto", base_topic="antigravity"),
     )
-    reset_ev = QuotaResetEvent(
+    reset_ev_weekly = QuotaResetEvent(
         bucket_id="gemini_weekly",
         group_name="Gemini Models",
         window="weekly",
@@ -324,13 +324,24 @@ def test_build_discovery_and_state_messages() -> None:
         previous_reset_time="2027-01-01T16:38:24+00:00",
         reset_time=None,
     )
+    reset_ev_5h = QuotaResetEvent(
+        bucket_id="gemini_5h",
+        group_name="Gemini Models",
+        window="5h",
+        bucket_name="Five Hour Limit Remaining",
+        event_type="scheduled_reset",
+        previous_remaining=49.1,
+        remaining=100.0,
+        previous_reset_time="2026-12-26T21:03:51+00:00",
+        reset_time=None,
+    )
     messages = build_discovery_and_state_messages(
         config=cfg,
         snapshot=snap,
         running=True,
         logged_in=True,
         agy_version="1.6.4",
-        reset_events=(reset_ev,),
+        reset_events=(reset_ev_weekly, reset_ev_5h),
     )
     by_topic = {topic: (payload, retain) for topic, payload, retain in messages}
 
@@ -343,46 +354,27 @@ def test_build_discovery_and_state_messages() -> None:
     assert bin_cfg["device_class"] == "connectivity"
     assert by_topic[bin_topic][1] is True
 
-    # Event & device_automation discovery configs (retained)
+    # Single device-wide event & device_automation discovery configs (retained)
     summary_evt_cfg_topic = (
         "homeassistant/event/antigravity_home_assistant/quota_reset/config"
     )
     summary_trg_cfg_topic = (
         "homeassistant/device_automation/antigravity_home_assistant/quota_reset/config"
     )
-    bucket_evt_cfg_topic = (
-        "homeassistant/event/antigravity_home_assistant"
-        "/gemini_weekly_quota_reset/config"
-    )
-    bucket_trg_cfg_topic = (
-        "homeassistant/device_automation/antigravity_home_assistant"
-        "/gemini_weekly_quota_reset/config"
-    )
-    for topic in (
-        summary_evt_cfg_topic,
-        summary_trg_cfg_topic,
-        bucket_evt_cfg_topic,
-        bucket_trg_cfg_topic,
-    ):
-        assert by_topic[topic][1] is True
+    assert by_topic[summary_evt_cfg_topic][1] is True
+    assert by_topic[summary_trg_cfg_topic][1] is True
+
+    # No per-bucket event or device_automation configs should be emitted
+    assert not any("_quota_reset/config" in t for t in by_topic)
 
     summary_evt_cfg = json.loads(by_topic[summary_evt_cfg_topic][0])
     assert summary_evt_cfg["default_entity_id"] == "event.antigravity_quota_reset"
     assert summary_evt_cfg["event_types"] == ["scheduled_reset", "bonus_reset"]
 
-    bucket_evt_cfg = json.loads(by_topic[bucket_evt_cfg_topic][0])
-    assert (
-        bucket_evt_cfg["default_entity_id"]
-        == "event.antigravity_gemini_weekly_quota_reset"
-    )
-
     summary_trg_cfg = json.loads(by_topic[summary_trg_cfg_topic][0])
     assert summary_trg_cfg["automation_type"] == "trigger"
     assert summary_trg_cfg["type"] == "action"
     assert summary_trg_cfg["subtype"] == "quota_reset"
-
-    bucket_trg_cfg = json.loads(by_topic[bucket_trg_cfg_topic][0])
-    assert bucket_trg_cfg["subtype"] == "gemini_weekly_quota_reset"
 
     assert by_topic["antigravity/home_assistant/availability"][0] == "online"
     daemon_state = json.loads(by_topic["antigravity/home_assistant/daemon"][0])
@@ -410,17 +402,32 @@ def test_build_discovery_and_state_messages() -> None:
     assert usage_state["3p_5h"]["remaining"] == 100.0
     assert usage_state["3p_5h"]["reset_time"] is None
 
-    # Reset event payloads MUST be non-retained
-    for evt_topic in (
-        "antigravity/home_assistant/events/gemini_weekly_reset",
-        "antigravity/home_assistant/events/quota_reset",
-    ):
-        payload_str, retain = by_topic[evt_topic]
-        assert retain is False
-        evt_payload = json.loads(payload_str)
-        assert evt_payload["event_type"] == "bonus_reset"
-        assert evt_payload["bucket_id"] == "gemini_weekly"
-        assert evt_payload["previous_remaining"] == 79.2
-        assert evt_payload["remaining"] == 100.0
-        assert evt_payload["previous_reset_time"] == "2027-01-01T16:38:24+00:00"
-        assert evt_payload["reset_time"] is None
+    # Exactly one aggregated non-retained event message on quota_reset
+    evt_messages = [(t, p, r) for t, p, r in messages if "/events/" in t]
+    assert len(evt_messages) == 1
+    evt_topic, payload_str, retain = evt_messages[0]
+    assert evt_topic == "antigravity/home_assistant/events/quota_reset"
+    assert retain is False
+    evt_payload = json.loads(payload_str)
+    assert evt_payload["event_type"] == "bonus_reset"
+    assert evt_payload["count"] == 2
+    assert evt_payload["buckets"] == ["gemini_weekly", "gemini_5h"]
+    assert evt_payload["groups"] == ["Gemini Models"]
+    assert evt_payload["windows"] == ["weekly", "5h"]
+    assert len(evt_payload["resets"]) == 2
+    assert evt_payload["resets"][0]["previous_remaining"] == 79.2
+    assert evt_payload["resets"][0]["remaining"] == 100.0
+    assert evt_payload["resets"][0]["reset_time"] is None
+
+    # Only scheduled_reset event(s) -> top-level event_type is scheduled_reset
+    sched_messages = build_discovery_and_state_messages(
+        config=cfg,
+        snapshot=snap,
+        running=True,
+        logged_in=True,
+        reset_events=(reset_ev_5h,),
+    )
+    sched_evts = [json.loads(p) for t, p, r in sched_messages if "/events/" in t]
+    assert len(sched_evts) == 1
+    assert sched_evts[0]["event_type"] == "scheduled_reset"
+    assert sched_evts[0]["count"] == 1

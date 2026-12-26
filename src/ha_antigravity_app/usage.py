@@ -483,46 +483,6 @@ def build_discovery_and_state_messages(
                 )
             )
 
-            bucket_event_topic = f"{events_prefix}/{bucket.bucket_id}_reset"
-            bucket_event_cfg: dict[str, Any] = {
-                "name": f"{bucket.group_name} {label} Quota Reset",
-                "unique_id": (
-                    f"antigravity_{instance_slug}_{bucket.bucket_id}_quota_reset"
-                ),
-                "default_entity_id": (
-                    f"event.antigravity_{bucket.bucket_id}_quota_reset"
-                ),
-                "event_types": list(QUOTA_RESET_EVENT_TYPES),
-                "icon": "mdi:refresh",
-                "availability_topic": avail_topic,
-                "state_topic": bucket_event_topic,
-                "device": device,
-            }
-            messages.append(
-                (
-                    f"homeassistant/event/antigravity_{instance_slug}"
-                    f"/{bucket.bucket_id}_quota_reset/config",
-                    json.dumps(bucket_event_cfg, sort_keys=True),
-                    True,
-                )
-            )
-
-            bucket_trigger_cfg: dict[str, Any] = {
-                "automation_type": "trigger",
-                "type": "action",
-                "subtype": f"{bucket.bucket_id}_quota_reset",
-                "topic": bucket_event_topic,
-                "device": device,
-            }
-            messages.append(
-                (
-                    f"homeassistant/device_automation/antigravity_{instance_slug}"
-                    f"/{bucket.bucket_id}_quota_reset/config",
-                    json.dumps(bucket_trigger_cfg, sort_keys=True),
-                    True,
-                )
-            )
-
             usage_payload[bucket.bucket_id] = {
                 "remaining": bucket.remaining_percent,
                 "reset_time": bucket.reset_time,
@@ -535,23 +495,35 @@ def build_discovery_and_state_messages(
 
         messages.append((usage_topic, json.dumps(usage_payload, sort_keys=True), True))
 
-    for event in reset_events:
+    if reset_events:
+        overall_type: QuotaResetType = (
+            "bonus_reset"
+            if any(ev.event_type == "bonus_reset" for ev in reset_events)
+            else "scheduled_reset"
+        )
         event_payload = json.dumps(
             {
-                "event_type": event.event_type,
-                "bucket_id": event.bucket_id,
-                "group": event.group_name,
-                "window": event.window,
-                "bucket_name": event.bucket_name,
-                "previous_remaining": event.previous_remaining,
-                "remaining": event.remaining,
-                "previous_reset_time": event.previous_reset_time,
-                "reset_time": event.reset_time,
+                "event_type": overall_type,
+                "buckets": [ev.bucket_id for ev in reset_events],
+                "groups": list(dict.fromkeys(ev.group_name for ev in reset_events)),
+                "windows": list(dict.fromkeys(ev.window for ev in reset_events)),
+                "count": len(reset_events),
+                "resets": [
+                    {
+                        "bucket_id": ev.bucket_id,
+                        "group": ev.group_name,
+                        "window": ev.window,
+                        "bucket_name": ev.bucket_name,
+                        "event_type": ev.event_type,
+                        "previous_remaining": ev.previous_remaining,
+                        "remaining": ev.remaining,
+                        "previous_reset_time": ev.previous_reset_time,
+                        "reset_time": ev.reset_time,
+                    }
+                    for ev in reset_events
+                ],
             },
             sort_keys=True,
-        )
-        messages.append(
-            (f"{events_prefix}/{event.bucket_id}_reset", event_payload, False)
         )
         messages.append((summary_event_topic, event_payload, False))
 

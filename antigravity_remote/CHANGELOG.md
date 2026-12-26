@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Consolidate quota reset triggers into a single `event.antigravity_quota_reset` entity and a single `quota_reset` Device Trigger, aggregating all buckets that reset in the same poll into one non-retained event payload (`buckets`, `groups`, `windows`, `count`, `resets`) to keep the Home Assistant device page clean and avoid duplicate notifications on simultaneous or global resets.
+
 ## 0.3.0
 
 - Add explicit `mqtt.enabled` boolean toggle (default `false`) while keeping `server: mqtt://core-mosquitto` and `base_topic: antigravity` pre-filled so fresh installs without MQTT start with zero warnings.

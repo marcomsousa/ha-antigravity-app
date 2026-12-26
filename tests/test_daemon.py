@@ -574,17 +574,19 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     fail_publish["value"] = True
     assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is False
 
-    # Retry succeeds and delivers bonus_reset on both topics with retain=False
+    # Retry succeeds and delivers a single aggregated bonus_reset with retain=False
     fail_publish["value"] = False
     assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
     evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
-    assert len(evt_msgs) == 2
-    for topic, payload, retain in evt_msgs:
-        assert retain is False
-        assert payload["event_type"] == "bonus_reset"
-        assert payload["previous_remaining"] == 50.0
-        assert payload["remaining"] == 100.0
-        assert topic.endswith(("gemini_5h_reset", "quota_reset"))
+    assert len(evt_msgs) == 1
+    topic, payload, retain = evt_msgs[0]
+    assert retain is False
+    assert topic.endswith("/events/quota_reset")
+    assert payload["event_type"] == "bonus_reset"
+    assert payload["count"] == 1
+    assert payload["buckets"] == ["gemini_5h"]
+    assert payload["resets"][0]["previous_remaining"] == 50.0
+    assert payload["resets"][0]["remaining"] == 100.0
     assert any(
         "Detected bonus_reset for gemini_5h" in r.message for r in caplog.records
     )
@@ -602,8 +604,11 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     mono["t"] += 35.0
     assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
     evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
-    assert len(evt_msgs) == 2
-    assert all(p["event_type"] == "scheduled_reset" and not r for _, p, r in evt_msgs)
+    assert len(evt_msgs) == 1
+    assert evt_msgs[0][0].endswith("/events/quota_reset")
+    assert evt_msgs[0][1]["event_type"] == "scheduled_reset"
+    assert evt_msgs[0][1]["buckets"] == ["gemini_5h"]
+    assert evt_msgs[0][2] is False
 
     # Simulate App restart with unchanged usage -> no duplicate event
     restarted_same = RemoteControlDaemon(
@@ -660,8 +665,11 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
         restarted_after_reset.maybe_publish_mqtt(logged_in=True, running=True) is True
     )
     evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
-    assert len(evt_msgs) == 2
-    assert all(p["event_type"] == "scheduled_reset" and not r for _, p, r in evt_msgs)
+    assert len(evt_msgs) == 1
+    assert evt_msgs[0][0].endswith("/events/quota_reset")
+    assert evt_msgs[0][1]["event_type"] == "scheduled_reset"
+    assert evt_msgs[0][1]["buckets"] == ["gemini_5h"]
+    assert evt_msgs[0][2] is False
 
     # Disabled toggle skips MQTT even when server URL is pre-filled
     disabled_calls: list[list[tuple[str, str, bool]]] = []

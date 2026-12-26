@@ -156,13 +156,9 @@ When `mqtt.enabled` is `true`, `mqtt.server` is configured, `usage_poll_interval
 | `sensor.antigravity_3p_weekly_reset` | `timestamp` | Next Claude and GPT weekly quota reset time |
 | `sensor.antigravity_3p_5h_remaining` | `%` | Claude and GPT models 5-hour quota remaining |
 | `sensor.antigravity_3p_5h_reset` | `timestamp` | Next Claude and GPT 5-hour quota reset time |
-| `event.antigravity_quota_reset` | `event` | Fires whenever any quota bucket resets (`scheduled_reset`, `bonus_reset`) |
-| `event.antigravity_gemini_weekly_quota_reset` | `event` | Fires when Gemini weekly quota resets |
-| `event.antigravity_gemini_5h_quota_reset` | `event` | Fires when Gemini 5-hour quota resets |
-| `event.antigravity_3p_weekly_quota_reset` | `event` | Fires when Claude and GPT weekly quota resets |
-| `event.antigravity_3p_5h_quota_reset` | `event` | Fires when Claude and GPT 5-hour quota resets |
+| `event.antigravity_quota_reset` | `event` | Fires once when quota resets (`scheduled_reset`, `bonus_reset`), listing all affected buckets in `buckets` and `resets` |
 
-Matching Home Assistant **Device** triggers are also registered under the **Antigravity Remote Control** device (`quota_reset` and `<bucket_id>_quota_reset`).
+A matching Home Assistant **Device** trigger (`quota_reset`) is also registered under the **Antigravity Remote Control** device.
 
 Reset event types:
 
@@ -186,9 +182,9 @@ actions:
     data:
       title: "Antigravity quota reset"
       message: >-
-        {{ state_attr('event.antigravity_quota_reset', 'group') }}
-        ({{ state_attr('event.antigravity_quota_reset', 'window') }})
-        reset to {{ state_attr('event.antigravity_quota_reset', 'remaining') }}%
+        {{ state_attr('event.antigravity_quota_reset', 'groups') | join(', ') }}
+        ({{ state_attr('event.antigravity_quota_reset', 'windows') | join(', ') }})
+        reset to 100%
         ({{ state_attr('event.antigravity_quota_reset', 'event_type') }}).
 ```
 
