@@ -1,4 +1,4 @@
-name: Bump agy CLI and base image
+name: Bump agy CLI
 
 on:
   schedule:
@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -23,23 +24,14 @@ jobs:
           DOCKERFILE: antigravity_remote/Dockerfile
         run: |
           set -euo pipefail
-          base_digest="$(
-            docker buildx imagetools inspect \
-              ghcr.io/home-assistant/base-debian:trixie \
-              --format '{{.Manifest.Digest}}'
-          )"
-          python3 - "${base_digest}" "${DOCKERFILE}" <<'PYEOF'
+          python3 - "${DOCKERFILE}" <<'PYEOF'
           import json
           import pathlib
           import re
           import sys
           import urllib.request
 
-          base_digest = sys.argv[1]
-          dockerfile_path = pathlib.Path(sys.argv[2])
-
-          if not re.fullmatch(r"sha256:[0-9a-f]{64}", base_digest):
-              raise SystemExit(f"Invalid base image digest: {base_digest!r}")
+          dockerfile_path = pathlib.Path(sys.argv[1])
 
           def fetch_manifest(arch: str) -> dict[str, str]:
               url = f"https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{arch}.json"
@@ -75,10 +67,6 @@ jobs:
           content = dockerfile_path.read_text(encoding="utf-8")
           updated = content
           replacements = [
-              (
-                  r"^(FROM ghcr\.io/home-assistant/base-debian:trixie@)sha256:[0-9a-f]{64}$",
-                  rf"\g<1>{base_digest}",
-              ),
               (r'^(ARG AGY_VERSION=)"[^"]+"$', rf'\g<1>"{version}"'),
               (r'^(ARG AGY_AMD64_URL=)"[^"]+"$', rf'\g<1>"{amd64["url"]}"'),
               (r'^(ARG AGY_AMD64_SHA512=)"[^"]+"$', rf'\g<1>"{amd64["sha512"]}"'),
@@ -99,13 +87,19 @@ jobs:
           PYEOF
 
       - name: Create pull request if updated
+        id: cpr
         uses: peter-evans/create-pull-request@v8.1.4
         with:
-          commit-message: "chore: bump upstream agy CLI and base image"
+          commit-message: "chore: bump upstream agy CLI"
           branch: automation/bump-agy
-          title: "chore: bump upstream agy CLI and base image"
+          title: "chore: bump upstream agy CLI"
           body: >-
             Automated weekly update of the pinned official Google Antigravity
-            CLI (`agy`) archives/SHA-512 checksums and the
-            `ghcr.io/home-assistant/base-debian:trixie` base image digest.
+            CLI (`agy`) release archives and SHA-512 checksums.
           labels: dependencies
+
+      - name: Run CI on the bump branch
+        if: steps.cpr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run ci.yml --ref automation/bump-agy
