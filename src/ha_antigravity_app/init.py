@@ -12,6 +12,7 @@ from ha_antigravity_app.config import (
     ConfigError,
     configure_logging,
     load_config,
+    write_runtime_config,
 )
 from ha_antigravity_app.settings import sync_settings
 
@@ -75,6 +76,7 @@ def initialize_environment(
 
     settings_path = cli_dir / "settings.json"
     sync_settings(config, settings_path)
+    write_runtime_config(config, cli_dir / "app-options.json")
 
     effective_chown: Callable[[Path, int, int], None] | None = chown_fn
     if effective_chown is None and os.geteuid() == 0:

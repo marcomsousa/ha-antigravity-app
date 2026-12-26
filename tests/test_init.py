@@ -50,6 +50,7 @@ def test_initialize_environment_creates_layout_and_applies_ownership(
     ssh = home / ".ssh"
     workspace = tmp_path / "workspace"
     settings = cli / "settings.json"
+    runtime_options = cli / "app-options.json"
 
     for path, expected_mode in (
         (home, 0o755),
@@ -58,6 +59,7 @@ def test_initialize_environment_creates_layout_and_applies_ownership(
         (ssh, 0o700),
         (workspace, 0o755),
         (settings, 0o600),
+        (runtime_options, 0o600),
     ):
         assert path.exists()
         assert stat.S_IMODE(path.stat().st_mode) == expected_mode
@@ -76,6 +78,15 @@ def test_initialize_environment_creates_layout_and_applies_ownership(
     assert ssh in chowned_paths
     assert workspace in chowned_paths
     assert settings in chowned_paths
+    assert runtime_options in chowned_paths
+    assert options not in chowned_paths
+    assert json.loads(runtime_options.read_text(encoding="utf-8")) == {
+        "agent_mode": "accept-edits",
+        "instance_name": "ha-init-test",
+        "log_level": "info",
+        "retention_days": 0,
+        "tool_permission": "request-review",
+    }
 
     # Idempotency check: re-running preserves settings and does not fail
     initialize_environment(data_dir=tmp_path, uid=1000, gid=1000, chown_fn=fake_chown)

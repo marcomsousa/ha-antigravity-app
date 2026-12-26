@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Fix non-root runtime startup on Home Assistant OS where Supervisor writes `/data/options.json` as `root:root` (`0600`). `ha-agy-init` now writes a validated, `0600` `antigravity`-owned copy at `/data/home/.gemini/antigravity-cli/app-options.json` without modifying Supervisor's `/data/options.json`.
+- Update container smoke test to enforce `root:root` `0600` on `/data/options.json` and assert zero `Permission denied` or restart-loop errors in container logs.
+
 ## 0.1.0
 
 - Initial clean-room release of **Antigravity Remote Control** for Home Assistant (`aarch64` and `amd64`).

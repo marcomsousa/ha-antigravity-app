@@ -8,7 +8,11 @@ import threading
 from typing import TYPE_CHECKING
 
 from ha_antigravity_app import daemon as daemon_mod
-from ha_antigravity_app.config import AppConfig, ConfigError
+from ha_antigravity_app.config import (
+    DEFAULT_RUNTIME_OPTIONS_PATH,
+    AppConfig,
+    ConfigError,
+)
 from ha_antigravity_app.daemon import (
     RemoteControlDaemon,
     build_agy_env,
@@ -378,7 +382,13 @@ def test_install_signal_handlers_sets_event() -> None:
 
 
 def test_main_success_and_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(daemon_mod, "load_config", lambda: AppConfig())
+    seen_paths: list[Path] = []
+
+    def fake_load(path: Path) -> AppConfig:
+        seen_paths.append(path)
+        return AppConfig()
+
+    monkeypatch.setattr(daemon_mod, "load_config", fake_load)
     monkeypatch.setattr(daemon_mod, "install_signal_handlers", lambda _evt: None)
 
     class FakeDaemon:
@@ -390,8 +400,10 @@ def test_main_success_and_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(daemon_mod, "RemoteControlDaemon", FakeDaemon)
     assert main() == 0
+    assert seen_paths == [DEFAULT_RUNTIME_OPTIONS_PATH]
 
-    def fail_load() -> AppConfig:
+    def fail_load(path: Path) -> AppConfig:
+        del path
         raise ConfigError("invalid")
 
     monkeypatch.setattr(daemon_mod, "load_config", fail_load)

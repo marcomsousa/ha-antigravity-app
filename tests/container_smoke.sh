@@ -27,6 +27,10 @@ cat >"${TMP_DATA}/options.json" <<'EOF'
 }
 EOF
 
+# Mirror Home Assistant Supervisor: /data/options.json is owned by root:root (0600)
+docker run --rm -v "${TMP_DATA}:/setup" --entrypoint /bin/sh "${IMAGE}" \
+    -c 'chown 0:0 /setup/options.json && chmod 0600 /setup/options.json'
+
 echo "Checking agy version in ${IMAGE}..."
 agy_version="$(docker run --rm --entrypoint /usr/local/bin/agy "${IMAGE}" --version)"
 echo "agy version: ${agy_version}"
@@ -99,6 +103,17 @@ assert settings == {
     "toolPermission": "request-review",
 }, f"Unexpected settings.json: {settings}"
 
+runtime_opts_path = pathlib.Path("/data/home/.gemini/antigravity-cli/app-options.json")
+assert_mode_owner(runtime_opts_path, 0o600)
+runtime_opts = json.loads(runtime_opts_path.read_text(encoding="utf-8"))
+assert runtime_opts == {
+    "agent_mode": "default",
+    "instance_name": "smoke-test-instance",
+    "log_level": "info",
+    "retention_days": 0,
+    "tool_permission": "request-review",
+}, f"Unexpected app-options.json: {runtime_opts}"
+
 # Verify ha-agy-daemon, ttyd, and nginx all run as UID 1000
 daemon_uids = []
 ttyd_uids = []
@@ -152,6 +167,31 @@ for forbidden_mount in ("/config", "/homeassistant", "/media", "/share", "/backu
 
 print("All container smoke checks passed.")
 EOF
+
+echo "Checking daemon logs for unsigned notice and zero permission errors..."
+container_logs=""
+for _ in $(seq 1 10); do
+    container_logs="$(docker logs "${CONTAINER_NAME}" 2>&1)"
+    if grep -q "not signed in" <<<"${container_logs}"; then
+        break
+    fi
+    sleep 1
+done
+if grep -q "Permission denied" <<<"${container_logs}"; then
+    echo "ERROR: Found Permission denied in container logs!" >&2
+    echo "${container_logs}" >&2
+    exit 1
+fi
+if grep -q "agy-remote exited" <<<"${container_logs}"; then
+    echo "ERROR: agy-remote exited unexpectedly!" >&2
+    echo "${container_logs}" >&2
+    exit 1
+fi
+if ! grep -q "not signed in" <<<"${container_logs}"; then
+    echo "ERROR: Expected unsigned notice in container logs!" >&2
+    echo "${container_logs}" >&2
+    exit 1
+fi
 
 echo "Testing graceful stop..."
 docker stop --time 15 "${CONTAINER_NAME}" >/dev/null

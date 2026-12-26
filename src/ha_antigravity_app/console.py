@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from ha_antigravity_app.config import (
-    DEFAULT_OPTIONS_PATH,
+    DEFAULT_RUNTIME_OPTIONS_PATH,
     AppConfig,
     ConfigError,
     load_config,
@@ -256,7 +256,7 @@ def run_console(
     *,
     home_dir: Path = DEFAULT_HOME_DIR,
     workspace_dir: Path = DEFAULT_WORKSPACE_DIR,
-    options_path: Path = DEFAULT_OPTIONS_PATH,
+    options_path: Path = DEFAULT_RUNTIME_OPTIONS_PATH,
     settings_path: Path = DEFAULT_SETTINGS_PATH,
     agy_bin: str = DEFAULT_AGY_BIN,
     shell_bin: str = "/bin/bash",

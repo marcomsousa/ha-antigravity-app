@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from ha_antigravity_app.config import (
+    DEFAULT_RUNTIME_OPTIONS_PATH,
     AppConfig,
     ConfigError,
     configure_logging,
@@ -327,7 +328,7 @@ def install_signal_handlers(stop_event: threading.Event) -> None:
 def main() -> int:
     """CLI entrypoint for ``ha-agy-daemon``."""
     try:
-        config = load_config()
+        config = load_config(DEFAULT_RUNTIME_OPTIONS_PATH)
         configure_logging(config.log_level)
     except ConfigError as exc:
         logging.basicConfig(

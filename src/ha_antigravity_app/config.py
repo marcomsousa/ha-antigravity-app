@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
-from dataclasses import dataclass
+import tempfile
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 DEFAULT_OPTIONS_PATH = Path("/data/options.json")
+DEFAULT_RUNTIME_OPTIONS_PATH = Path(
+    "/data/home/.gemini/antigravity-cli/app-options.json"
+)
+RUNTIME_OPTIONS_FILE_MODE = 0o600
 
 VALID_AGENT_MODES = frozenset({"default", "accept-edits", "plan"})
 VALID_TOOL_PERMISSIONS = frozenset(
@@ -129,6 +135,35 @@ def load_config(path: Path = DEFAULT_OPTIONS_PATH) -> AppConfig:
             defaults.log_level if data.get("log_level") is None else data["log_level"]
         ),
     )
+
+
+def write_runtime_config(
+    config: AppConfig,
+    path: Path = DEFAULT_RUNTIME_OPTIONS_PATH,
+) -> None:
+    """Atomically write validated options for the unprivileged runtime user."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(asdict(config), indent=2, sort_keys=True) + "\n"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=".app-options.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        tmp_path.chmod(RUNTIME_OPTIONS_FILE_MODE)
+        tmp_path.replace(path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 def configure_logging(level_name: str) -> None:

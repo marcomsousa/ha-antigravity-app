@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ha-antigravity-app"
-version = "0.1.0"
+version = "0.1.1"
 description = "Isolated Home Assistant App lifecycle controller for the official Google Antigravity CLI in Remote Control mode."
 readme = "README.md"
 license = "MIT"

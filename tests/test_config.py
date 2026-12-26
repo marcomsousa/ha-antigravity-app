@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import stat
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -13,6 +14,7 @@ from ha_antigravity_app.config import (
     ConfigError,
     configure_logging,
     load_config,
+    write_runtime_config,
 )
 
 if TYPE_CHECKING:
@@ -102,3 +104,33 @@ def test_configure_logging_sets_level_and_rejects_invalid() -> None:
     assert logging.getLogger().level == logging.WARNING
     with pytest.raises(ConfigError, match="Invalid log_level"):
         configure_logging("verbose")
+
+
+def test_write_runtime_config_roundtrip_and_mode(tmp_path: Path) -> None:
+    target = tmp_path / "cli" / "app-options.json"
+    cfg = AppConfig(
+        instance_name="pi5-runtime",
+        agent_mode="plan",
+        tool_permission="strict",
+        retention_days=7,
+        log_level="debug",
+    )
+    write_runtime_config(cfg, target)
+    assert target.exists()
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert load_config(target) == cfg
+
+
+def test_write_runtime_config_cleans_up_temp_file_on_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "app-options.json"
+
+    def fail_replace(self: Path, dst: Path) -> Path:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr("pathlib.Path.replace", fail_replace)
+    with pytest.raises(OSError, match="replace failed"):
+        write_runtime_config(AppConfig(), target)
+    assert list(tmp_path.glob(".app-options.*.tmp")) == []
