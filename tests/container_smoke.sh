@@ -7,7 +7,13 @@ CONTAINER_NAME="ha-agy-smoke-$$"
 
 cleanup() {
     docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
-    rm -rf "${TMP_DATA}"
+    if [[ -d "${TMP_DATA}" ]]; then
+        rm -rf "${TMP_DATA}" 2>/dev/null || {
+            docker run --rm -v "${TMP_DATA}:/cleanup" --entrypoint /bin/sh "${IMAGE}" \
+                -c 'rm -rf /cleanup/home /cleanup/workspace /cleanup/options.json' >/dev/null 2>&1 || true
+            rm -rf "${TMP_DATA}"
+        }
+    fi
 }
 trap cleanup EXIT
 
