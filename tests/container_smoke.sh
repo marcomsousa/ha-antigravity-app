@@ -27,7 +27,9 @@ cat >"${TMP_DATA}/options.json" <<'EOF'
 }
 EOF
 
-# Mirror Home Assistant Supervisor: /data/options.json is owned by root:root (0600)
+# Mirror Home Assistant Supervisor: /data is traversable (0755) while
+# /data/options.json is owned by root:root (0600)
+chmod 0755 "${TMP_DATA}"
 docker run --rm -v "${TMP_DATA}:/setup" --entrypoint /bin/sh "${IMAGE}" \
     -c 'chown 0:0 /setup/options.json && chmod 0600 /setup/options.json'
 
