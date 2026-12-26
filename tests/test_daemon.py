@@ -606,7 +606,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
     assert len(evt_msgs) == 1
     assert evt_msgs[0][0].endswith("/events/quota_reset")
-    assert evt_msgs[0][1]["event_type"] == "scheduled_reset"
+    assert evt_msgs[0][1]["event_type"] == "5h_reset"
     assert evt_msgs[0][1]["buckets"] == ["gemini_5h"]
     assert evt_msgs[0][2] is False
 
@@ -667,7 +667,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
     assert len(evt_msgs) == 1
     assert evt_msgs[0][0].endswith("/events/quota_reset")
-    assert evt_msgs[0][1]["event_type"] == "scheduled_reset"
+    assert evt_msgs[0][1]["event_type"] == "5h_reset"
     assert evt_msgs[0][1]["buckets"] == ["gemini_5h"]
     assert evt_msgs[0][2] is False
 

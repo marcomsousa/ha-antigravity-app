@@ -165,22 +165,31 @@ def test_detect_quota_resets_scenarios() -> None:
     # First baseline never fires fake resets
     assert detect_quota_resets(None, curr_full) == ()
 
-    # Scheduled reset within 120s grace window
+    # Scheduled weekly reset within 120s grace window
     at_deadline = datetime(2027, 1, 1, 15, 58, 30, tzinfo=UTC)
     events = detect_quota_resets(prev_snap, curr_full, now=at_deadline)
     assert len(events) == 1
-    assert events[0].event_type == "scheduled_reset"
+    assert events[0].event_type == "weekly_reset"
     assert events[0].previous_remaining == 40.0
     assert events[0].remaining == 100.0
 
-    # Scheduled reset with rapid reuse (lower remaining, new window > 5m later)
+    # Scheduled weekly reset with rapid reuse (lower remaining, new window > 5m later)
     curr_reused = UsageSnapshot(
         buckets=(_bucket("gemini_weekly", 30.0, "2027-01-08T16:00:00+00:00"),)
     )
     after_deadline = datetime(2027, 1, 1, 16, 1, 0, tzinfo=UTC)
     events = detect_quota_resets(prev_snap, curr_reused, now=after_deadline)
     assert len(events) == 1
-    assert events[0].event_type == "scheduled_reset"
+    assert events[0].event_type == "weekly_reset"
+
+    # Scheduled 5h reset at deadline
+    prev_5h = UsageSnapshot(buckets=(_bucket("gemini_5h", 20.0, window="5h"),))
+    curr_5h = UsageSnapshot(
+        buckets=(_bucket("gemini_5h", 100.0, "2027-01-01T21:00:00+00:00", window="5h"),)
+    )
+    events_5h = detect_quota_resets(prev_5h, curr_5h, now=after_deadline)
+    assert len(events_5h) == 1
+    assert events_5h[0].event_type == "5h_reset"
 
     # Google free/bonus reset before scheduled deadline (restored to 100.0%)
     before_deadline = datetime(2026, 12, 30, 12, 0, 0, tzinfo=UTC)
@@ -329,10 +338,21 @@ def test_build_discovery_and_state_messages() -> None:
         group_name="Gemini Models",
         window="5h",
         bucket_name="Five Hour Limit Remaining",
-        event_type="scheduled_reset",
+        event_type="5h_reset",
         previous_remaining=49.1,
         remaining=100.0,
         previous_reset_time="2026-12-26T21:03:51+00:00",
+        reset_time=None,
+    )
+    reset_ev_weekly_sched = QuotaResetEvent(
+        bucket_id="gemini_weekly",
+        group_name="Gemini Models",
+        window="weekly",
+        bucket_name="Weekly Limit Remaining",
+        event_type="weekly_reset",
+        previous_remaining=79.2,
+        remaining=100.0,
+        previous_reset_time="2027-01-01T16:38:24+00:00",
         reset_time=None,
     )
     messages = build_discovery_and_state_messages(
@@ -369,7 +389,11 @@ def test_build_discovery_and_state_messages() -> None:
 
     summary_evt_cfg = json.loads(by_topic[summary_evt_cfg_topic][0])
     assert summary_evt_cfg["default_entity_id"] == "event.antigravity_quota_reset"
-    assert summary_evt_cfg["event_types"] == ["scheduled_reset", "bonus_reset"]
+    assert summary_evt_cfg["event_types"] == [
+        "weekly_reset",
+        "5h_reset",
+        "bonus_reset",
+    ]
 
     summary_trg_cfg = json.loads(by_topic[summary_trg_cfg_topic][0])
     assert summary_trg_cfg["automation_type"] == "trigger"
@@ -418,16 +442,31 @@ def test_build_discovery_and_state_messages() -> None:
     assert evt_payload["resets"][0]["previous_remaining"] == 79.2
     assert evt_payload["resets"][0]["remaining"] == 100.0
     assert evt_payload["resets"][0]["reset_time"] is None
+    assert "title" not in evt_payload
+    assert "summary" not in evt_payload
 
-    # Only scheduled_reset event(s) -> top-level event_type is scheduled_reset
-    sched_messages = build_discovery_and_state_messages(
+    # weekly_reset + 5h_reset -> top-level event_type is weekly_reset
+    weekly_messages = build_discovery_and_state_messages(
+        config=cfg,
+        snapshot=snap,
+        running=True,
+        logged_in=True,
+        reset_events=(reset_ev_weekly_sched, reset_ev_5h),
+    )
+    weekly_evts = [json.loads(p) for t, p, r in weekly_messages if "/events/" in t]
+    assert len(weekly_evts) == 1
+    assert weekly_evts[0]["event_type"] == "weekly_reset"
+    assert weekly_evts[0]["count"] == 2
+
+    # Only 5h_reset event -> top-level event_type is 5h_reset
+    h5_messages = build_discovery_and_state_messages(
         config=cfg,
         snapshot=snap,
         running=True,
         logged_in=True,
         reset_events=(reset_ev_5h,),
     )
-    sched_evts = [json.loads(p) for t, p, r in sched_messages if "/events/" in t]
-    assert len(sched_evts) == 1
-    assert sched_evts[0]["event_type"] == "scheduled_reset"
-    assert sched_evts[0]["count"] == 1
+    h5_evts = [json.loads(p) for t, p, r in h5_messages if "/events/" in t]
+    assert len(h5_evts) == 1
+    assert h5_evts[0]["event_type"] == "5h_reset"
+    assert h5_evts[0]["count"] == 1

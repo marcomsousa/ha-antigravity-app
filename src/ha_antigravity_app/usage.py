@@ -21,8 +21,12 @@ RESET_INCREASE_THRESHOLD = 0.5
 SCHEDULED_GRACE_SECONDS = 120.0
 WINDOW_ROLLOVER_MIN_SECONDS = 300.0
 
-QuotaResetType = Literal["scheduled_reset", "bonus_reset"]
-QUOTA_RESET_EVENT_TYPES: tuple[str, ...] = ("scheduled_reset", "bonus_reset")
+QuotaResetType = Literal["weekly_reset", "5h_reset", "bonus_reset"]
+QUOTA_RESET_EVENT_TYPES: tuple[str, ...] = (
+    "weekly_reset",
+    "5h_reset",
+    "bonus_reset",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,9 +212,12 @@ def detect_quota_resets(
         )
         if not (restored_to_full or scheduled_rollover or early_reset_with_usage):
             continue
-        event_type: QuotaResetType = (
-            "scheduled_reset" if deadline_passed else "bonus_reset"
-        )
+        if not deadline_passed:
+            event_type: QuotaResetType = "bonus_reset"
+        elif curr.window == "weekly":
+            event_type = "weekly_reset"
+        else:
+            event_type = "5h_reset"
         events.append(
             QuotaResetEvent(
                 bucket_id=curr.bucket_id,
@@ -496,11 +503,12 @@ def build_discovery_and_state_messages(
         messages.append((usage_topic, json.dumps(usage_payload, sort_keys=True), True))
 
     if reset_events:
-        overall_type: QuotaResetType = (
-            "bonus_reset"
-            if any(ev.event_type == "bonus_reset" for ev in reset_events)
-            else "scheduled_reset"
-        )
+        if any(ev.event_type == "bonus_reset" for ev in reset_events):
+            overall_type: QuotaResetType = "bonus_reset"
+        elif any(ev.event_type == "weekly_reset" for ev in reset_events):
+            overall_type = "weekly_reset"
+        else:
+            overall_type = "5h_reset"
         event_payload = json.dumps(
             {
                 "event_type": overall_type,

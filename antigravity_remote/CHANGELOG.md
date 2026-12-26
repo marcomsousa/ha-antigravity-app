@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- Replace `scheduled_reset` with explicit window-aware `event_types` (`weekly_reset`, `5h_reset`, `bonus_reset`) on `event.antigravity_quota_reset` (priority: `bonus_reset` > `weekly_reset` > `5h_reset`) so Home Assistant automations can filter directly in the UI without template conditions, while keeping all event attributes strictly structured and language-neutral.
+- Simplify the quota reset automation examples in `README.md` and `antigravity_remote/DOCS.md`.
+
 ## 0.3.1
 
 - Consolidate quota reset triggers into a single `event.antigravity_quota_reset` entity and a single `quota_reset` Device Trigger, aggregating all buckets that reset in the same poll into one non-retained event payload (`buckets`, `groups`, `windows`, `count`, `resets`) to keep the Home Assistant device page clean and avoid duplicate notifications on simultaneous or global resets.
