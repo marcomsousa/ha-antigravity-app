@@ -1,0 +1,26 @@
+configuration:
+  instance_name:
+    name: Instance name
+    description: >-
+      Friendly machine name displayed in Google Antigravity Remote Control
+      (letters, numbers, dots, underscores, and hyphens; max 63 characters).
+  agent_mode:
+    name: Agent mode
+    description: >-
+      Default execution mode written to settings.json (default, accept-edits,
+      or plan).
+  tool_permission:
+    name: Tool permission
+    description: >-
+      Default tool approval policy written to settings.json (strict,
+      request-review, proceed-in-sandbox, or always-proceed).
+  retention_days:
+    name: Retention days
+    description: >-
+      Automatically delete saved conversations older than this many days using
+      official agy conversation cleanup. Set to 0 to disable automatic cleanup.
+  log_level:
+    name: Log level
+    description: >-
+      Logging verbosity for the Python lifecycle controller (debug, info,
+      warning, or error).

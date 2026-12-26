@@ -1,0 +1,111 @@
+name: Bump agy CLI and base image
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    name: Check upstream manifests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Fetch and validate upstream manifests
+        id: update
+        env:
+          DOCKERFILE: antigravity_remote/Dockerfile
+        run: |
+          set -euo pipefail
+          base_digest="$(
+            docker buildx imagetools inspect \
+              ghcr.io/home-assistant/base-debian:trixie \
+              --format '{{.Manifest.Digest}}'
+          )"
+          python3 - "${base_digest}" "${DOCKERFILE}" <<'PYEOF'
+          import json
+          import pathlib
+          import re
+          import sys
+          import urllib.request
+
+          base_digest = sys.argv[1]
+          dockerfile_path = pathlib.Path(sys.argv[2])
+
+          if not re.fullmatch(r"sha256:[0-9a-f]{64}", base_digest):
+              raise SystemExit(f"Invalid base image digest: {base_digest!r}")
+
+          def fetch_manifest(arch: str) -> dict[str, str]:
+              url = f"https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{arch}.json"
+              with urllib.request.urlopen(url, timeout=30) as resp:
+                  data = json.load(resp)
+              if not isinstance(data, dict):
+                  raise SystemExit(f"Invalid manifest JSON for {arch}")
+              return data
+
+          amd64 = fetch_manifest("linux_amd64")
+          arm64 = fetch_manifest("linux_arm64")
+
+          if amd64.get("version") != arm64.get("version"):
+              raise SystemExit(
+                  f"Version mismatch: amd64={amd64.get('version')!r}, arm64={arm64.get('version')!r}"
+              )
+
+          version = amd64["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+              raise SystemExit(f"Invalid version format: {version!r}")
+
+          url_re = re.compile(
+              r"^https://storage\.googleapis\.com/antigravity-public/antigravity-cli/[0-9a-zA-Z._-]+/linux-(x64|arm)/cli_linux_(x64|arm64)\.tar\.gz$"
+          )
+          sha512_re = re.compile(r"^[0-9a-f]{128}$")
+
+          for label, manifest in (("amd64", amd64), ("arm64", arm64)):
+              if not url_re.fullmatch(manifest.get("url", "")):
+                  raise SystemExit(f"Invalid {label} URL: {manifest.get('url')!r}")
+              if not sha512_re.fullmatch(manifest.get("sha512", "")):
+                  raise SystemExit(f"Invalid {label} sha512: {manifest.get('sha512')!r}")
+
+          content = dockerfile_path.read_text(encoding="utf-8")
+          updated = content
+          replacements = [
+              (
+                  r"^(FROM ghcr\.io/home-assistant/base-debian:trixie@)sha256:[0-9a-f]{64}$",
+                  rf"\g<1>{base_digest}",
+              ),
+              (r'^(ARG AGY_VERSION=)"[^"]+"$', rf'\g<1>"{version}"'),
+              (r'^(ARG AGY_AMD64_URL=)"[^"]+"$', rf'\g<1>"{amd64["url"]}"'),
+              (r'^(ARG AGY_AMD64_SHA512=)"[^"]+"$', rf'\g<1>"{amd64["sha512"]}"'),
+              (r'^(ARG AGY_ARM64_URL=)"[^"]+"$', rf'\g<1>"{arm64["url"]}"'),
+              (r'^(ARG AGY_ARM64_SHA512=)"[^"]+"$', rf'\g<1>"{arm64["sha512"]}"'),
+          ]
+          for pattern, repl in replacements:
+              updated, count = re.subn(pattern, repl, updated, flags=re.MULTILINE)
+              if count != 1:
+                  raise SystemExit(f"Expected 1 match for {pattern}, got {count}")
+
+          changed = updated != content
+          if changed:
+              dockerfile_path.write_text(updated, encoding="utf-8")
+
+          print(f"version={version}")
+          print(f"changed={'true' if changed else 'false'}")
+          PYEOF
+
+      - name: Create pull request if updated
+        uses: peter-evans/create-pull-request@v8.1.4
+        with:
+          commit-message: "chore: bump upstream agy CLI and base image"
+          branch: automation/bump-agy
+          title: "chore: bump upstream agy CLI and base image"
+          body: >-
+            Automated weekly update of the pinned official Google Antigravity
+            CLI (`agy`) archives/SHA-512 checksums and the
+            `ghcr.io/home-assistant/base-debian:trixie` base image digest.
+          labels: dependencies

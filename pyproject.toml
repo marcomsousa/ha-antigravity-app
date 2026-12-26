@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ha-antigravity-app"
+version = "0.1.0"
+description = "Isolated Home Assistant App lifecycle controller for the official Google Antigravity CLI in Remote Control mode."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = []
+authors = [{ name = "Marco Sousa", email = "marcomsousa@gmail.com" }]
+
+[project.scripts]
+ha-agy-init = "ha_antigravity_app.init:main"
+ha-agy-daemon = "ha_antigravity_app.daemon:main"
+ha-agy-console = "ha_antigravity_app.console:main"
+
+[dependency-groups]
+dev = [
+  "mypy>=1.14",
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "pyyaml>=6.0",
+  "ruff>=0.9",
+  "types-PyYAML>=6.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ha_antigravity_app"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["ASYNC", "B", "C4", "E", "F", "I", "PT", "PTH", "RUF", "SIM", "TC", "UP", "W"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+warn_redundant_casts = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["error"]
+addopts = [
+  "--cov=ha_antigravity_app",
+  "--cov-branch",
+  "--cov-report=term-missing",
+  "--cov-fail-under=95",
+]

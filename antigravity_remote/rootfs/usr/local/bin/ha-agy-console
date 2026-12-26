@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""Entrypoint wrapper for ha-agy-console."""
+
+from ha_antigravity_app.console import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())
