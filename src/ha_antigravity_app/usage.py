@@ -217,10 +217,12 @@ def build_discovery_and_state_messages(
                 "icon": "mdi:gauge",
                 "availability_topic": avail_topic,
                 "state_topic": usage_topic,
-                "value_template": f"{{{{ value_json.{bucket.bucket_id}.remaining }}}}",
+                "value_template": (
+                    f"{{{{ value_json['{bucket.bucket_id}'].remaining }}}}"
+                ),
                 "json_attributes_topic": usage_topic,
                 "json_attributes_template": (
-                    f"{{{{ value_json.{bucket.bucket_id} | tojson }}}}"
+                    f"{{{{ value_json['{bucket.bucket_id}'] | tojson }}}}"
                 ),
                 "device": device,
             }
@@ -242,8 +244,8 @@ def build_discovery_and_state_messages(
                 "availability_topic": avail_topic,
                 "state_topic": usage_topic,
                 "value_template": (
-                    f"{{{{ value_json.{bucket.bucket_id}.reset_time "
-                    f"if value_json.{bucket.bucket_id}.reset_time else 'None' }}}}"
+                    f"{{{{ value_json['{bucket.bucket_id}'].reset_time "
+                    f"if value_json['{bucket.bucket_id}'].reset_time else 'None' }}}}"
                 ),
                 "device": device,
             }

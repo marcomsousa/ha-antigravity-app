@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Fix Jinja2 MQTT Discovery template syntax for bucket IDs starting with a digit (such as `3p_weekly` and `3p_5h` for Claude and GPT models) by using bracket notation (`value_json['<bucket_id>']`).
+
 ## 0.2.0
 
 - Add optional outbound-only pure-stdlib MQTT 3.1.1 Auto-Discovery publishing for official `agy usage --json` quota sensors (weekly and 5-hour remaining `%` and UTC reset `timestamp` per model group) and a `Remote Control` connectivity binary sensor.

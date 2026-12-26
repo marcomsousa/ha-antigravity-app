@@ -164,7 +164,10 @@ def test_build_discovery_and_state_messages() -> None:
 
     reset_cfg = json.loads(by_topic[reset_topic][0])
     assert reset_cfg["device_class"] == "timestamp"
+    assert "value_json['3p_5h'].reset_time" in reset_cfg["value_template"]
     assert "else 'None'" in reset_cfg["value_template"]
+    assert "value_json['gemini_weekly'].remaining" in rem_cfg["value_template"]
+    assert "value_json['gemini_weekly'] | tojson" in rem_cfg["json_attributes_template"]
 
     usage_state = json.loads(by_topic["antigravity/home_assistant/usage"][0])
     assert usage_state["gemini_weekly"]["remaining"] == 79.2
