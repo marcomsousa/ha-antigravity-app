@@ -27,13 +27,13 @@ def test_config_yaml_policy_invariants(repo_root: Path) -> None:
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
 
     assert isinstance(config, dict)
-    assert config["homeassistant_api"] is False
-    assert config["hassio_api"] is False
-    assert config["panel_admin"] is True
+    assert config.get("homeassistant_api", False) is False
+    assert config.get("hassio_api", False) is False
+    assert config.get("panel_admin", True) is True
     assert config["ingress"] is True
-    assert config["ingress_port"] == 8099
+    assert config.get("ingress_port", 8099) == 8099
     assert config["ingress_stream"] is True
-    assert config["watchdog"] == "tcp://[HOST]:[PORT:8099]"
+    assert "watchdog" not in config
     assert isinstance(config["backup_exclude"], list)
     assert len(config["backup_exclude"]) > 0
     assert config["init"] is False

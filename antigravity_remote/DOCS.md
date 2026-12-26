@@ -73,7 +73,7 @@ To check your official account quota usage directly from the console, choose opt
 - Runs as the unprivileged `antigravity` user (UID/GID `1000`). Only the brief startup `oneshot` initializes directory ownership and permissions (`0700` on `.gemini` and `.ssh`, `0600` on `settings.json`).
 - Uses `homeassistant_api: false`, `hassio_api: false`, and zero `map:` mounts. No Home Assistant files, APIs, tokens, or MCP servers are injected.
 - Exposes zero host ports. The `ttyd` console binds strictly to loopback (`127.0.0.1:7681`) behind a non-root `nginx` Ingress gateway on port `8099` restricted to Home Assistant Supervisor (`172.30.32.2`) and local healthchecks (`127.0.0.1`).
-- Configured with `watchdog: tcp://[HOST]:[PORT:8099]` and `backup_exclude` rules so logs, caches, and conversation histories do not bloat Home Assistant backups.
+- Configured with a native Docker `HEALTHCHECK` against `http://127.0.0.1:8099/` and `backup_exclude` rules so logs, caches, and conversation histories do not bloat Home Assistant backups.
 - Keeps `AGY_CLI_DISABLE_AUTO_UPDATE=true` so binary upgrades happen reproducibly via SHA-512-verified container image releases.
 
 ## Troubleshooting
