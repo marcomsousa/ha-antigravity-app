@@ -16,10 +16,17 @@ from ha_antigravity_app.config import (
     DEFAULT_RUNTIME_OPTIONS_PATH,
     AppConfig,
     ConfigError,
+    MqttConfig,
     configure_logging,
     load_config,
 )
+from ha_antigravity_app.mqtt import MqttError, publish_messages
 from ha_antigravity_app.settings import DEFAULT_SETTINGS_PATH, sync_settings
+from ha_antigravity_app.usage import (
+    UsageSnapshot,
+    build_discovery_and_state_messages,
+    parse_usage_output,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -80,6 +87,16 @@ class AgyRunner(Protocol):
     ) -> subprocess.CompletedProcess[str]: ...
 
 
+class MqttPublisher(Protocol):
+    """Protocol for publishing outbound MQTT discovery and state messages."""
+
+    def __call__(
+        self,
+        config: MqttConfig,
+        messages: Sequence[tuple[str, str, bool]],
+    ) -> None: ...
+
+
 def build_agy_env(
     home_dir: Path,
     base_env: Mapping[str, str] | None = None,
@@ -131,6 +148,7 @@ class RemoteControlDaemon:
         settings_path: Path = DEFAULT_SETTINGS_PATH,
         agy_bin: str = DEFAULT_AGY_BIN,
         runner: AgyRunner = run_agy,
+        mqtt_publisher: MqttPublisher = publish_messages,
         stop_event: threading.Event | None = None,
         monotonic_fn: Callable[[], float] = time.monotonic,
         status_interval: float = 30.0,
@@ -146,6 +164,7 @@ class RemoteControlDaemon:
         self.settings_path = settings_path
         self.agy_bin = agy_bin
         self.runner = runner
+        self.mqtt_publisher = mqtt_publisher
         self.stop_event = threading.Event() if stop_event is None else stop_event
         self.monotonic_fn = monotonic_fn
         self.status_interval = status_interval
@@ -160,6 +179,11 @@ class RemoteControlDaemon:
         self._unsigned_backoff = initial_backoff
         self._error_backoff = initial_backoff
         self._last_retention_at: float | None = None
+        self._last_usage_publish_at: float | None = None
+        self._last_mqtt_state: tuple[bool, bool] | None = None
+        self._last_usage_snapshot: UsageSnapshot | None = None
+        self._agy_version: str | None = None
+        self._mqtt_error_logged = False
 
     def _exec(
         self,
@@ -220,9 +244,88 @@ class RemoteControlDaemon:
         )
         return False
 
+    def get_agy_version(self) -> str:
+        """Return and cache the installed ``agy`` CLI version string."""
+        if self._agy_version is None:
+            result = self._exec(("--version",), timeout=10.0)
+            if result is not None and result.returncode == 0 and result.stdout.strip():
+                self._agy_version = result.stdout.strip().splitlines()[0]
+            else:
+                return "unknown"
+        return self._agy_version
+
+    def fetch_usage(self) -> UsageSnapshot | None:
+        """Run official ``agy usage --json`` and parse quota buckets."""
+        result = self._exec(("usage", "--json"), timeout=45.0)
+        if result is None or result.returncode != 0:
+            return None
+        return parse_usage_output(result.stdout)
+
+    def maybe_publish_mqtt(
+        self,
+        *,
+        logged_in: bool,
+        running: bool,
+        force: bool = False,
+        availability: str = "online",
+    ) -> bool:
+        """Publish outbound MQTT Auto-Discovery and state when due."""
+        if not self.config.mqtt.enabled or self.config.usage_poll_interval <= 0:
+            return False
+
+        now = self.monotonic_fn()
+        state = (logged_in, running)
+        interval_due = (
+            self._last_usage_publish_at is None
+            or now - self._last_usage_publish_at >= self.config.usage_poll_interval
+        )
+        state_changed = state != self._last_mqtt_state
+        if not (force or interval_due or state_changed):
+            return False
+
+        should_fetch_usage = (
+            logged_in and availability == "online" and (force or interval_due)
+        )
+        if should_fetch_usage:
+            snapshot = self.fetch_usage()
+            if snapshot is not None:
+                self._last_usage_snapshot = snapshot
+        elif not logged_in:
+            self._last_usage_snapshot = None
+
+        messages = build_discovery_and_state_messages(
+            config=self.config,
+            snapshot=self._last_usage_snapshot,
+            running=running,
+            logged_in=logged_in,
+            agy_version=self.get_agy_version(),
+            availability=availability,
+        )
+        try:
+            self.mqtt_publisher(self.config.mqtt, messages)
+        except (MqttError, OSError) as exc:
+            if not self._mqtt_error_logged:
+                LOGGER.warning("MQTT publish failed: %s", exc)
+                self._mqtt_error_logged = True
+            return False
+
+        if should_fetch_usage:
+            self._last_usage_publish_at = now
+        if self._mqtt_error_logged:
+            LOGGER.info("MQTT publish recovered.")
+            self._mqtt_error_logged = False
+        self._last_mqtt_state = state
+        return True
+
     def stop_remote_control(self) -> None:
         """Stop and unregister the Remote Control daemon cleanly."""
         LOGGER.info("Stopping Antigravity Remote Control daemon.")
+        self.maybe_publish_mqtt(
+            logged_in=self._last_mqtt_state[0] if self._last_mqtt_state else False,
+            running=False,
+            force=True,
+            availability="offline",
+        )
         result = self._exec(("remote-control", "stop"), timeout=15.0)
         if result is not None and result.returncode != 0:
             detail = (result.stderr or result.stdout).strip()
@@ -268,6 +371,7 @@ class RemoteControlDaemon:
                     "panel and select option 1 (agy login --no-browser) to sign in."
                 )
                 self.unsigned_notice_logged = True
+            self.maybe_publish_mqtt(logged_in=False, running=False)
             delay = self._unsigned_backoff
             self._unsigned_backoff = min(
                 self._unsigned_backoff * 2.0,
@@ -283,6 +387,7 @@ class RemoteControlDaemon:
         if self.daemon_started and self.is_daemon_running():
             self._error_backoff = self.initial_backoff
             self.maybe_run_retention()
+            self.maybe_publish_mqtt(logged_in=True, running=True)
             return self.status_interval
 
         if not self.daemon_started and self.is_daemon_running():
@@ -290,15 +395,18 @@ class RemoteControlDaemon:
             self._error_backoff = self.initial_backoff
             LOGGER.info("Attached to running Antigravity Remote Control daemon.")
             self.maybe_run_retention()
+            self.maybe_publish_mqtt(logged_in=True, running=True)
             return self.status_interval
 
         if self.start_remote_control():
             self.daemon_started = True
             self._error_backoff = self.initial_backoff
             self.maybe_run_retention()
+            self.maybe_publish_mqtt(logged_in=True, running=True)
             return self.status_interval
 
         self.daemon_started = False
+        self.maybe_publish_mqtt(logged_in=True, running=False)
         delay = self._error_backoff
         self._error_backoff = min(self._error_backoff * 2.0, self.max_backoff)
         return delay

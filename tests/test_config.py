@@ -12,6 +12,7 @@ import pytest
 from ha_antigravity_app.config import (
     AppConfig,
     ConfigError,
+    MqttConfig,
     configure_logging,
     load_config,
     write_runtime_config,
@@ -46,8 +47,12 @@ def test_default_config_values() -> None:
         ({"retention_days": 366}, "Invalid retention_days"),
         ({"retention_days": True}, "Invalid retention_days"),
         ({"retention_days": "30"}, "Invalid retention_days"),
+        ({"usage_poll_interval": -1}, "Invalid usage_poll_interval"),
+        ({"usage_poll_interval": 86401}, "Invalid usage_poll_interval"),
+        ({"usage_poll_interval": True}, "Invalid usage_poll_interval"),
         ({"log_level": "trace"}, "Invalid log_level"),
         ({"log_level": 10}, "Invalid log_level"),
+        ({"mqtt": "not-a-config"}, "Invalid mqtt configuration"),
     ],
 )
 def test_invalid_config_raises(kwargs: dict[str, Any], match: str) -> None:
@@ -134,3 +139,68 @@ def test_write_runtime_config_cleans_up_temp_file_on_error(
     with pytest.raises(OSError, match="replace failed"):
         write_runtime_config(AppConfig(), target)
     assert list(tmp_path.glob(".app-options.*.tmp")) == []
+
+
+def test_mqtt_config_validation_and_endpoints() -> None:
+    disabled = MqttConfig()
+    assert disabled.enabled is False
+    with pytest.raises(ConfigError, match="not configured"):
+        _ = disabled.endpoint
+
+    plain = MqttConfig(server="mqtt://core-mosquitto")
+    assert plain.enabled is True
+    assert plain.endpoint == ("mqtt", "core-mosquitto", 1883)
+
+    tls = MqttConfig(server="mqtts://broker.example.com")
+    assert tls.endpoint == ("mqtts", "broker.example.com", 8883)
+
+    custom = MqttConfig(server="mqtt://127.0.0.1:1884", password="secret")
+    assert custom.endpoint == ("mqtt", "127.0.0.1", 1884)
+    assert "secret" not in repr(custom)
+
+    for kwargs, match in (
+        ({"server": "http://core-mosquitto"}, "scheme must be"),
+        ({"server": "mqtt://"}, "missing hostname"),
+        ({"server": "mqtt://host:notaport"}, "invalid port"),
+        ({"server": "mqtt://host:70000"}, "invalid port"),
+        ({"server": "mqtt://host:0"}, "between 1 and 65535"),
+        ({"base_topic": ""}, "Invalid mqtt.base_topic"),
+        ({"base_topic": "/leading"}, "Invalid mqtt.base_topic"),
+        ({"base_topic": "bad/+"}, "Invalid mqtt.base_topic"),
+        ({"user": 123}, "Invalid mqtt.user"),
+    ):
+        with pytest.raises(ConfigError, match=match):
+            MqttConfig(**kwargs)
+
+
+def test_load_and_roundtrip_nested_mqtt_config(tmp_path: Path) -> None:
+    options = tmp_path / "options.json"
+    options.write_text(
+        json.dumps(
+            {
+                "usage_poll_interval": 120,
+                "mqtt": {
+                    "server": "mqtt://core-mosquitto",
+                    "user": "mqtt_user",
+                    "password": "mqtt_password",
+                    "base_topic": "custom_agy",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    cfg = load_config(options)
+    assert cfg.usage_poll_interval == 120
+    assert cfg.mqtt.server == "mqtt://core-mosquitto"
+    assert cfg.mqtt.user == "mqtt_user"
+    assert cfg.mqtt.password == "mqtt_password"
+    assert cfg.mqtt.base_topic == "custom_agy"
+
+    runtime = tmp_path / "app-options.json"
+    write_runtime_config(cfg, runtime)
+    assert load_config(runtime) == cfg
+
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"mqtt": ["nope"]}), encoding="utf-8")
+    with pytest.raises(ConfigError, match="expected a JSON object"):
+        load_config(bad)

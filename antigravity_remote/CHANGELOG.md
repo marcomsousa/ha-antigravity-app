@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Add optional outbound-only pure-stdlib MQTT 3.1.1 Auto-Discovery publishing for official `agy usage --json` quota sensors (weekly and 5-hour remaining `%` and UTC reset `timestamp` per model group) and a `Remote Control` connectivity binary sensor.
+- Add `usage_poll_interval` (default `300` seconds; `0` disables) and nested `mqtt:` options (`server` defaulting to `mqtt://core-mosquitto` with default port `1883`/`8883`, `ca`, `key`, `cert`, `user`, `password`, and `base_topic` defaulting to `antigravity`).
+- Strictly preserves `homeassistant_api: false`, `hassio_api: false`, zero exposed host ports, zero runtime dependencies, and never passes MQTT credentials into `agy`.
+
 ## 0.1.1
 
 - Fix non-root runtime startup on Home Assistant OS where Supervisor writes `/data/options.json` as `root:root` (`0600`). `ha-agy-init` now writes a validated, `0600` `antigravity`-owned copy at `/data/home/.gemini/antigravity-cli/app-options.json` without modifying Supervisor's `/data/options.json`.

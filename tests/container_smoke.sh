@@ -23,7 +23,12 @@ cat >"${TMP_DATA}/options.json" <<'EOF'
   "agent_mode": "default",
   "tool_permission": "request-review",
   "retention_days": 0,
-  "log_level": "info"
+  "usage_poll_interval": 0,
+  "log_level": "info",
+  "mqtt": {
+    "server": "mqtt://core-mosquitto",
+    "base_topic": "antigravity"
+  }
 }
 EOF
 
@@ -112,8 +117,18 @@ assert runtime_opts == {
     "agent_mode": "default",
     "instance_name": "smoke-test-instance",
     "log_level": "info",
+    "mqtt": {
+        "base_topic": "antigravity",
+        "ca": "",
+        "cert": "",
+        "key": "",
+        "password": "",
+        "server": "mqtt://core-mosquitto",
+        "user": "",
+    },
     "retention_days": 0,
     "tool_permission": "request-review",
+    "usage_poll_interval": 0,
 }, f"Unexpected app-options.json: {runtime_opts}"
 
 # Verify ha-agy-daemon, ttyd, and nginx all run as UID 1000

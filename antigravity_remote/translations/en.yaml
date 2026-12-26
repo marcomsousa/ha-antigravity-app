@@ -19,8 +19,45 @@ configuration:
     description: >-
       Automatically delete saved conversations older than this many days using
       official agy conversation cleanup. Set to 0 to disable automatic cleanup.
+  usage_poll_interval:
+    name: Usage poll interval (seconds)
+    description: >-
+      How often to run official agy usage --json and publish outbound MQTT
+      Auto-Discovery sensors (0 disables MQTT telemetry).
   log_level:
     name: Log level
     description: >-
       Logging verbosity for the Python lifecycle controller (debug, info,
       warning, or error).
+  mqtt:
+    name: MQTT
+    description: >-
+      Optional outbound-only MQTT broker settings used to publish Home
+      Assistant Auto-Discovery quota and status sensors.
+    fields:
+      server:
+        name: Server
+        description: >-
+          MQTT broker URL (for example mqtt://core-mosquitto or
+          mqtts://broker.example:8883). Defaults to port 1883 for mqtt:// and
+          8883 for mqtts://. Leave empty to disable MQTT publishing.
+      ca:
+        name: CA certificate
+        description: Optional path or PEM content of the broker CA certificate.
+      key:
+        name: Client key
+        description: Optional path to the TLS client private key file.
+      cert:
+        name: Client certificate
+        description: Optional path to the TLS client certificate file.
+      user:
+        name: User
+        description: Optional MQTT broker username.
+      password:
+        name: Password
+        description: Optional MQTT broker password.
+      base_topic:
+        name: Base topic
+        description: >-
+          Base MQTT topic prefix for state and availability topics (default:
+          antigravity).

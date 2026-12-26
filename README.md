@@ -34,7 +34,9 @@ All persistent state lives strictly inside the App's isolated `/data` volume (`/
 | `agent_mode` | `default` | Default agent execution mode (`default`, `accept-edits`, or `plan`). |
 | `tool_permission` | `request-review` | Default tool approval policy (`strict`, `request-review`, `proceed-in-sandbox`, or `always-proceed`). |
 | `retention_days` | `0` | Automatically delete saved conversations older than this many days (`0` disables automatic cleanup; max `365`). |
+| `usage_poll_interval` | `300` | Interval in seconds to run official `agy usage --json` and publish outbound MQTT Auto-Discovery sensors (`0` disables). |
 | `log_level` | `info` | Controller logging verbosity (`debug`, `info`, `warning`, or `error`). |
+| `mqtt` | `server: mqtt://core-mosquitto`, `base_topic: antigravity` | Optional outbound-only MQTT settings (`server`, `ca`, `key`, `cert`, `user`, `password`, `base_topic`). Defaults to port `1883` (`mqtt://`) or `8883` (`mqtts://`). |
 
 ## Documentation & Troubleshooting
 

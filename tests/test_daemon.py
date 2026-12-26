@@ -12,6 +12,7 @@ from ha_antigravity_app.config import (
     DEFAULT_RUNTIME_OPTIONS_PATH,
     AppConfig,
     ConfigError,
+    MqttConfig,
 )
 from ha_antigravity_app.daemon import (
     RemoteControlDaemon,
@@ -21,6 +22,7 @@ from ha_antigravity_app.daemon import (
     parse_daemon_running,
     run_agy,
 )
+from ha_antigravity_app.mqtt import MqttError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -408,3 +410,81 @@ def test_main_success_and_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(daemon_mod, "load_config", fail_load)
     assert main() == 1
+
+
+def test_daemon_mqtt_publish_interval_error_and_offline(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    now = {"t": 10.0}
+    published: list[list[tuple[str, str, bool]]] = []
+    fail_next = {"value": False}
+    usage_json = (
+        '{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":'
+        '[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.8,'
+        '"reset_time":"2027-01-01T16:38:24Z"}]}]}}}'
+    )
+
+    def runner(
+        args: Sequence[str],
+        *,
+        cwd: Path,
+        env: Mapping[str, str],
+        agy_bin: str = "agy",
+        timeout: float = 60.0,
+    ) -> subprocess.CompletedProcess[str]:
+        cmd = tuple(args)
+        if cmd == ("--version",):
+            return _completed(args, 0, stdout="1.6.4\n")
+        if cmd == ("usage", "--json"):
+            return _completed(args, 0, stdout=usage_json)
+        return _completed(args, 0)
+
+    def publisher(
+        config: MqttConfig,
+        messages: Sequence[tuple[str, str, bool]],
+    ) -> None:
+        assert config.server == "mqtt://core-mosquitto"
+        if fail_next["value"]:
+            raise MqttError("broker down")
+        published.append(list(messages))
+
+    daemon = RemoteControlDaemon(
+        AppConfig(
+            usage_poll_interval=300,
+            mqtt=MqttConfig(server="mqtt://core-mosquitto"),
+        ),
+        home_dir=tmp_path / "home",
+        workspace_dir=tmp_path / "workspace",
+        settings_path=tmp_path / "settings.json",
+        runner=runner,
+        mqtt_publisher=publisher,
+        monotonic_fn=lambda: now["t"],
+    )
+
+    # First publish succeeds
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
+    assert len(published) == 1
+    assert any("gemini_weekly_remaining" in t for t, _, _ in published[0])
+
+    # Not due yet and same state -> skipped
+    now["t"] += 30.0
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is False
+
+    # Failure logs once without spam
+    fail_next["value"] = True
+    now["t"] += 300.0
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is False
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is False
+    assert sum(1 for r in caplog.records if "MQTT publish failed" in r.message) == 1
+
+    # Recovery logs once
+    fail_next["value"] = False
+    assert daemon.maybe_publish_mqtt(logged_in=True, running=True) is True
+    assert any("MQTT publish recovered" in r.message for r in caplog.records)
+
+    # Clean stop publishes offline availability
+    daemon.stop_remote_control()
+    last_topics = {t: p for t, p, _ in published[-1]}
+    assert last_topics["antigravity/home_assistant/availability"] == "offline"

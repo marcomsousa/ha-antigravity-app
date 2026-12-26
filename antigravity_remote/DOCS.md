@@ -54,6 +54,27 @@ Default tool approval policy synchronized to `settings.json`:
 
 When greater than `0` (up to `365`), the daemon runs `agy conversations clean --older-than <N>d --yes` once every 24 hours to remove aged conversations and compact the summary database. Set to `0` to disable automatic cleanup.
 
+### `usage_poll_interval` (default: `300`)
+
+Interval in seconds between official `agy usage --json` checks published over outbound MQTT Auto-Discovery. Set to `0` to disable MQTT publishing.
+
+### `mqtt` (outbound-only Auto-Discovery)
+
+Uses the standard MQTT configuration structure (no Home Assistant API permissions required):
+
+- `server` (default: `mqtt://core-mosquitto`) — `mqtt://host[:port]` (default port `1883`) or `mqtts://host[:port]` (default port `8883`). Leave empty to disable MQTT.
+- `ca` — Optional path or inline PEM content of the broker CA certificate.
+- `key` — Optional path to the TLS client private key file.
+- `cert` — Optional path to the TLS client certificate file.
+- `user` — Optional MQTT username.
+- `password` — Optional MQTT password (never logged and never passed into `agy`).
+- `base_topic` (default: `antigravity`) — Base topic prefix for availability, daemon status, and quota state payloads.
+
+When connected to Home Assistant's MQTT broker, a **Google Antigravity Remote Control** device is automatically discovered with:
+
+- `binary_sensor.antigravity_remote_control` (`connectivity`)
+- Per-model-group quota sensors (`sensor.antigravity_<bucket>_remaining` in `%` and `sensor.antigravity_<bucket>_reset` as `timestamp`, which Home Assistant automatically displays in your local timezone).
+
 ### `log_level` (default: `info`)
 
 Log verbosity for the controller daemon (`debug`, `info`, `warning`, or `error`).

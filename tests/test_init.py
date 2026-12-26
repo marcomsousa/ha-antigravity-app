@@ -84,8 +84,18 @@ def test_initialize_environment_creates_layout_and_applies_ownership(
         "agent_mode": "accept-edits",
         "instance_name": "ha-init-test",
         "log_level": "info",
+        "mqtt": {
+            "base_topic": "antigravity",
+            "ca": "",
+            "cert": "",
+            "key": "",
+            "password": "",
+            "server": "",
+            "user": "",
+        },
         "retention_days": 0,
         "tool_permission": "request-review",
+        "usage_poll_interval": 300,
     }
 
     # Idempotency check: re-running preserves settings and does not fail

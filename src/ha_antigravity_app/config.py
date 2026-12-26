@@ -7,8 +7,9 @@ import logging
 import os
 import re
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DEFAULT_OPTIONS_PATH = Path("/data/options.json")
 DEFAULT_RUNTIME_OPTIONS_PATH = Path(
@@ -23,6 +24,12 @@ VALID_TOOL_PERMISSIONS = frozenset(
 VALID_LOG_LEVELS = frozenset({"debug", "info", "warning", "error"})
 MIN_RETENTION_DAYS = 0
 MAX_RETENTION_DAYS = 365
+MIN_USAGE_POLL_INTERVAL = 0
+MAX_USAGE_POLL_INTERVAL = 86400
+DEFAULT_USAGE_POLL_INTERVAL = 300
+DEFAULT_MQTT_BASE_TOPIC = "antigravity"
+DEFAULT_MQTT_PORT = 1883
+DEFAULT_MQTTS_PORT = 8883
 INSTANCE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
 
 _LOG_LEVEL_MAP: dict[str, int] = {
@@ -37,6 +44,90 @@ class ConfigError(ValueError):
     """Raised when Home Assistant App options are invalid."""
 
 
+def _parse_mqtt_server(server: str) -> tuple[str, str, int]:
+    """Validate and parse an ``mqtt://`` or ``mqtts://`` server URL."""
+    parsed = urlsplit(server)
+    scheme = parsed.scheme.lower()
+    if scheme not in {"mqtt", "mqtts"}:
+        raise ConfigError(
+            f"Invalid mqtt.server {server!r}: scheme must be 'mqtt' or 'mqtts'."
+        )
+    hostname = parsed.hostname
+    if not hostname:
+        raise ConfigError(f"Invalid mqtt.server {server!r}: missing hostname.")
+    try:
+        explicit_port = parsed.port
+    except ValueError as exc:
+        raise ConfigError(f"Invalid mqtt.server {server!r}: invalid port.") from exc
+    if explicit_port is None:
+        port = DEFAULT_MQTTS_PORT if scheme == "mqtts" else DEFAULT_MQTT_PORT
+    elif 1 <= explicit_port <= 65535:
+        port = explicit_port
+    else:
+        raise ConfigError(
+            f"Invalid mqtt.server {server!r}: port must be between 1 and 65535."
+        )
+    return scheme, hostname, port
+
+
+@dataclass(frozen=True, slots=True)
+class MqttConfig:
+    """Validated outbound-only MQTT broker settings matching standard HA format."""
+
+    server: str = ""
+    ca: str = ""
+    key: str = ""
+    cert: str = ""
+    user: str = ""
+    password: str = field(default="", repr=False)
+    base_topic: str = DEFAULT_MQTT_BASE_TOPIC
+
+    def __post_init__(self) -> None:
+        for field_name in (
+            "server",
+            "ca",
+            "key",
+            "cert",
+            "user",
+            "password",
+            "base_topic",
+        ):
+            value = getattr(self, field_name)
+            if not isinstance(value, str):
+                raise ConfigError(
+                    f"Invalid mqtt.{field_name} {value!r}: expected a string."
+                )
+
+        topic = self.base_topic.strip()
+        if (
+            not topic
+            or topic.startswith("/")
+            or topic.endswith("/")
+            or any(ch in topic for ch in ("#", "+", " ", "\t", "\r", "\n"))
+        ):
+            raise ConfigError(
+                f"Invalid mqtt.base_topic {self.base_topic!r}: must be non-empty, "
+                "without wildcards, whitespace, or leading/trailing slashes."
+            )
+
+        server = self.server.strip()
+        if server:
+            _parse_mqtt_server(server)
+
+    @property
+    def enabled(self) -> bool:
+        """Return True when an MQTT broker server URL is configured."""
+        return bool(self.server.strip())
+
+    @property
+    def endpoint(self) -> tuple[str, str, int]:
+        """Return ``(scheme, hostname, port)`` for the configured MQTT server."""
+        server = self.server.strip()
+        if not server:
+            raise ConfigError("MQTT server URL is not configured.")
+        return _parse_mqtt_server(server)
+
+
 @dataclass(frozen=True, slots=True)
 class AppConfig:
     """Validated runtime options for the Antigravity Remote Control App."""
@@ -45,7 +136,9 @@ class AppConfig:
     agent_mode: str = "default"
     tool_permission: str = "request-review"
     retention_days: int = 0
+    usage_poll_interval: int = DEFAULT_USAGE_POLL_INTERVAL
     log_level: str = "info"
+    mqtt: MqttConfig = field(default_factory=MqttConfig)
 
     def __post_init__(self) -> None:
         if not isinstance(self.instance_name, str) or not INSTANCE_NAME_RE.fullmatch(
@@ -80,6 +173,20 @@ class AppConfig:
                 f"between {MIN_RETENTION_DAYS} and {MAX_RETENTION_DAYS}."
             )
         if (
+            isinstance(self.usage_poll_interval, bool)
+            or not isinstance(self.usage_poll_interval, int)
+            or not (
+                MIN_USAGE_POLL_INTERVAL
+                <= self.usage_poll_interval
+                <= MAX_USAGE_POLL_INTERVAL
+            )
+        ):
+            raise ConfigError(
+                f"Invalid usage_poll_interval {self.usage_poll_interval!r}: "
+                f"expected an integer between {MIN_USAGE_POLL_INTERVAL} "
+                f"and {MAX_USAGE_POLL_INTERVAL}."
+            )
+        if (
             not isinstance(self.log_level, str)
             or self.log_level not in VALID_LOG_LEVELS
         ):
@@ -87,6 +194,27 @@ class AppConfig:
             raise ConfigError(
                 f"Invalid log_level {self.log_level!r}: expected one of {valid}."
             )
+        if not isinstance(self.mqtt, MqttConfig):
+            raise ConfigError("Invalid mqtt configuration: expected MqttConfig.")
+
+
+def _load_mqtt_config(raw: object) -> MqttConfig:
+    if raw is None:
+        return MqttConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError("Invalid mqtt option: expected a JSON object.")
+    defaults = MqttConfig()
+    return MqttConfig(
+        server=defaults.server if raw.get("server") is None else raw["server"],
+        ca=defaults.ca if raw.get("ca") is None else raw["ca"],
+        key=defaults.key if raw.get("key") is None else raw["key"],
+        cert=defaults.cert if raw.get("cert") is None else raw["cert"],
+        user=defaults.user if raw.get("user") is None else raw["user"],
+        password=defaults.password if raw.get("password") is None else raw["password"],
+        base_topic=(
+            defaults.base_topic if raw.get("base_topic") is None else raw["base_topic"]
+        ),
+    )
 
 
 def load_config(path: Path = DEFAULT_OPTIONS_PATH) -> AppConfig:
@@ -131,9 +259,15 @@ def load_config(path: Path = DEFAULT_OPTIONS_PATH) -> AppConfig:
             if data.get("retention_days") is None
             else data["retention_days"]
         ),
+        usage_poll_interval=(
+            defaults.usage_poll_interval
+            if data.get("usage_poll_interval") is None
+            else data["usage_poll_interval"]
+        ),
         log_level=(
             defaults.log_level if data.get("log_level") is None else data["log_level"]
         ),
+        mqtt=_load_mqtt_config(data.get("mqtt")),
     )
 
 
