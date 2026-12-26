@@ -96,7 +96,7 @@ def test_initialize_environment_creates_layout_and_applies_ownership(
         },
         "retention_days": 0,
         "tool_permission": "request-review",
-        "usage_poll_interval": 300,
+        "usage_poll_interval": 60,
     }
 
     # Idempotency check: re-running preserves settings and does not fail

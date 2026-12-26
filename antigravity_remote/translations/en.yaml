@@ -20,10 +20,11 @@ configuration:
       Automatically delete saved conversations older than this many days using
       official agy conversation cleanup. Set to 0 to disable automatic cleanup.
   usage_poll_interval:
-    name: Usage poll interval (seconds)
+    name: Usage poll interval (minutes)
     description: >-
-      How often to run official agy usage --json and publish outbound MQTT
-      Auto-Discovery sensors (0 disables MQTT telemetry).
+      How often (in minutes) to run official agy usage --json and publish
+      outbound MQTT Auto-Discovery sensors and reset triggers (0 disables
+      MQTT telemetry; default: 60).
   log_level:
     name: Log level
     description: >-

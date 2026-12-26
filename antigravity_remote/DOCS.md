@@ -31,7 +31,7 @@ instance_name: home-assistant
 agent_mode: default
 tool_permission: request-review
 retention_days: 0
-usage_poll_interval: 300
+usage_poll_interval: 60
 log_level: info
 mqtt:
   enabled: false
@@ -78,9 +78,9 @@ When greater than `0`, runs `agy conversations clean --older-than <N>d --yes` on
 
 ### Option: `usage_poll_interval` (required)
 
-Default: `300` (allowed range: `0`–`86400` seconds)
+Default: `60` (allowed range: `0`–`1440` minutes)
 
-Interval in seconds between official `agy usage --json` polls published over outbound MQTT. Set to `0` to disable MQTT publishing.
+Interval in minutes between official `agy usage --json` polls published over outbound MQTT. Scheduled resets (`weekly_reset` / `5h_reset`) still trigger a prompt re-poll shortly after a bucket's reset timestamp passes. Set to `0` to disable MQTT publishing.
 
 ### Option: `log_level` (required)
 
@@ -143,7 +143,9 @@ mqtt:
 
 ### MQTT Auto-Discovery Sensors & Reset Triggers
 
-When `mqtt.enabled` is `true`, `mqtt.server` is configured, `usage_poll_interval` is greater than `0`, and the Home Assistant **MQTT** integration is active, a **Google Antigravity Remote Control** device is automatically discovered with the following entities (shown with default `base_topic: antigravity`):
+> **Requires MQTT:** The sensors, reset triggers, and automation example below **only work when MQTT is enabled** (`mqtt.enabled: true`, `mqtt.server` configured, `usage_poll_interval > 0`, and the Home Assistant **MQTT** integration active).
+
+When enabled, a **Google Antigravity Remote Control** device is automatically discovered with the following entities (shown with default `base_topic: antigravity`):
 
 | Entity ID | Type / Unit | Description |
 | --- | --- | --- |

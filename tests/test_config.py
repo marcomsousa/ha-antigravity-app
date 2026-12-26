@@ -48,7 +48,7 @@ def test_default_config_values() -> None:
         ({"retention_days": True}, "Invalid retention_days"),
         ({"retention_days": "30"}, "Invalid retention_days"),
         ({"usage_poll_interval": -1}, "Invalid usage_poll_interval"),
-        ({"usage_poll_interval": 86401}, "Invalid usage_poll_interval"),
+        ({"usage_poll_interval": 1441}, "Invalid usage_poll_interval"),
         ({"usage_poll_interval": True}, "Invalid usage_poll_interval"),
         ({"log_level": "trace"}, "Invalid log_level"),
         ({"log_level": 10}, "Invalid log_level"),

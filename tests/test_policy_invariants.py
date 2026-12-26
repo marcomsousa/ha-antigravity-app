@@ -41,7 +41,8 @@ def test_config_yaml_policy_invariants(repo_root: Path) -> None:
     assert "map" not in config
     assert config["options"]["agent_mode"] == "default"
     assert config["options"]["tool_permission"] == "request-review"
-    assert config["options"]["usage_poll_interval"] == 300
+    assert config["options"]["usage_poll_interval"] == 60
+    assert config["schema"]["usage_poll_interval"] == "int(0,1440)"
     assert config["options"]["mqtt"]["enabled"] is False
     assert config["options"]["mqtt"]["server"] == "mqtt://core-mosquitto"
     assert config["options"]["mqtt"]["base_topic"] == "antigravity"

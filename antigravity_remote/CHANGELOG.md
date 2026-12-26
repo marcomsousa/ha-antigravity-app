@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Change `usage_poll_interval` from seconds to **minutes** (`0`–`1440`, default **`60`** minutes) to reduce unnecessary background polling while preserving immediate post-deadline re-polling for scheduled resets (`weekly_reset` / `5h_reset`).
+  - **Upgrade note:** Because `usage_poll_interval` is now measured in minutes instead of seconds, review your configured value after upgrading from `0.3.x` (for example, change `300` to `60`).
+- Document clearly in `README.md` and `antigravity_remote/DOCS.md` that Home Assistant sensors and quota reset automations require MQTT to be enabled (`mqtt.enabled: true`).
+
 ## 0.3.2
 
 - Replace `scheduled_reset` with explicit window-aware `event_types` (`weekly_reset`, `5h_reset`, `bonus_reset`) on `event.antigravity_quota_reset` (priority: `bonus_reset` > `weekly_reset` > `5h_reset`) so Home Assistant automations can filter directly in the UI without template conditions, while keeping all event attributes strictly structured and language-neutral.

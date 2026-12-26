@@ -50,11 +50,13 @@ All persistent state lives strictly inside the App's isolated `/data` volume (`/
 | `agent_mode` | `default` | Default agent execution mode (`default`, `accept-edits`, or `plan`). |
 | `tool_permission` | `request-review` | Default tool approval policy (`strict`, `request-review`, `proceed-in-sandbox`, or `always-proceed`). |
 | `retention_days` | `0` | Automatically delete saved conversations older than this many days (`0` disables automatic cleanup; max `365`). |
-| `usage_poll_interval` | `300` | Interval in seconds to run official `agy usage --json` and publish outbound MQTT Auto-Discovery sensors and quota reset triggers (`weekly_reset` / `5h_reset` / `bonus_reset`; `0` disables). |
+| `usage_poll_interval` | `60` | Interval in minutes to run official `agy usage --json` and publish outbound MQTT Auto-Discovery sensors and quota reset triggers (`weekly_reset` / `5h_reset` / `bonus_reset`; `0` disables). |
 | `log_level` | `info` | Controller logging verbosity (`debug`, `info`, `warning`, or `error`). |
 | `mqtt` | `enabled: false`, `server: mqtt://core-mosquitto`, `base_topic: antigravity` | Optional outbound-only MQTT settings (`enabled`, `server`, `ca`, `key`, `cert`, `user`, `password`, `base_topic`). Defaults to port `1883` (`mqtt://`) or `8883` (`mqtts://`). |
 
 ## Automation Example (Quota Reset Notifications)
+
+> **Requires MQTT:** Home Assistant sensors (`sensor.antigravity_*`, `binary_sensor.antigravity_remote_control`) and the `event.antigravity_quota_reset` trigger **only work when MQTT is enabled** (`mqtt.enabled: true`, `mqtt.server` configured, `usage_poll_interval > 0`, and the Home Assistant **MQTT** integration active).
 
 Filter directly in the Home Assistant UI using `event_type` (`weekly_reset`, `5h_reset`, or `bonus_reset`) and customize the message in any language. Replace `notify.notify` with your preferred notification service (such as a mobile app or Telegram):
 

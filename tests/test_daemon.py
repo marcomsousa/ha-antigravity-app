@@ -454,7 +454,7 @@ def test_daemon_mqtt_publish_interval_error_and_offline(
 
     daemon = RemoteControlDaemon(
         AppConfig(
-            usage_poll_interval=300,
+            usage_poll_interval=5,
             mqtt=MqttConfig(enabled=True, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",
@@ -550,7 +550,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
 
     daemon = RemoteControlDaemon(
         AppConfig(
-            usage_poll_interval=300,
+            usage_poll_interval=5,
             mqtt=MqttConfig(enabled=True, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",
@@ -613,7 +613,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     # Simulate App restart with unchanged usage -> no duplicate event
     restarted_same = RemoteControlDaemon(
         AppConfig(
-            usage_poll_interval=300,
+            usage_poll_interval=5,
             mqtt=MqttConfig(enabled=True, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",
@@ -649,7 +649,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     usage_reply["json"] = _make_usage_json(100.0, None)
     restarted_after_reset = RemoteControlDaemon(
         AppConfig(
-            usage_poll_interval=300,
+            usage_poll_interval=5,
             mqtt=MqttConfig(enabled=True, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",
@@ -675,7 +675,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     disabled_calls: list[list[tuple[str, str, bool]]] = []
     disabled_daemon = RemoteControlDaemon(
         AppConfig(
-            usage_poll_interval=300,
+            usage_poll_interval=5,
             mqtt=MqttConfig(enabled=False, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",

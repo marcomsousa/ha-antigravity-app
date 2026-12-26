@@ -294,9 +294,10 @@ class RemoteControlDaemon:
         now = self.monotonic_fn()
         now_utc = self.now_fn().astimezone(UTC)
         state = (logged_in, running)
+        poll_interval_seconds = self.config.usage_poll_interval * 60.0
         interval_due = (
             self._last_usage_publish_at is None
-            or now - self._last_usage_publish_at >= self.config.usage_poll_interval
+            or now - self._last_usage_publish_at >= poll_interval_seconds
         )
         reset_cooldown_elapsed = (
             self._last_usage_publish_at is None
