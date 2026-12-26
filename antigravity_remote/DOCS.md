@@ -1,105 +1,172 @@
-# Antigravity Remote Control Documentation
+# Home Assistant App: Antigravity Remote Control
 
-This Home Assistant App runs the **unmodified official Google Antigravity CLI (`agy`)** as an always-on **Remote Control** daemon inside an isolated container.
-
-## Installation
-
-1. Add the repository `https://github.com/marcomsousa/ha-antigravity-app` to the Home Assistant App Store.
-2. Install **Antigravity Remote Control**.
-3. Review the options (the defaults are safe and ready to use).
-4. Start the App.
+Always-on Google Antigravity CLI (`agy`) Remote Control daemon for Home Assistant, accessible from [antigravity.google.com](https://antigravity.google.com) or Antigravity Mobile.
 
 ## First-Time Sign-In
 
-1. Open the **Antigravity** panel in the Home Assistant sidebar (administrator access required).
-2. In the Ingress console menu, enter **`1`** to run `agy login --no-browser`.
-3. Open the printed OAuth URL in your browser, sign in with your Google account, and paste the authorization code back into the terminal.
-4. As soon as sign-in succeeds, the console syncs `settings.json` and starts `agy remote-control start --name <instance_name>` immediately (the supervised daemon also monitors and restarts it automatically).
-5. Open [https://antigravity.google.com](https://antigravity.google.com) (or Antigravity Mobile) and confirm your instance appears online.
+1. Review the **Configuration** tab. The defaults work out of the box; add your MQTT username and password under `mqtt` if your broker requires authentication, or clear `mqtt.server` to disable MQTT sensors.
+2. Click **Start** on the **Info** tab, and optionally enable **Start on boot**, **Watchdog**, and **Show in sidebar**.
+3. Open the **Antigravity** panel in the sidebar (or click **Open Web UI** — administrator access required).
+4. In the console menu, enter **`1`** to run `agy login --no-browser`.
+5. Open the printed OAuth URL in your browser, sign in with your Google account, and paste the authorization code back into the terminal.
+6. As soon as sign-in succeeds, the App syncs `settings.json` and starts Remote Control automatically.
+7. Open [https://antigravity.google.com](https://antigravity.google.com) (or Antigravity Mobile) and confirm your instance appears online.
 
 ## Business / Team Pairing
 
 If your account is an eligible Business, Gemini Team, or Workspace PAYG account:
 
-1. Open the **Antigravity** Ingress panel.
+1. Open the **Antigravity** panel in the sidebar (or click **Open Web UI**).
 2. Enter **`3`** to run `agy remote-control pair --no-qr`.
 3. Follow the one-time pairing code and link printed in the terminal.
 
 ## Options Reference
 
-### `instance_name` (default: `home-assistant`)
+Configure the App on the **Configuration** tab. Optional MQTT fields (`ca`, `key`, `cert`, `user`, `password`) appear when you enable **Show unused optional configuration options** in the UI (or switch to **Edit in YAML**).
 
-Machine name shown in Antigravity Remote Control. Must start with a letter or digit and contain only letters, digits, dots, underscores, or hyphens (1–63 characters).
+Example configuration:
 
-### `agent_mode` (default: `default`)
+```yaml
+instance_name: home-assistant
+agent_mode: default
+tool_permission: request-review
+retention_days: 0
+usage_poll_interval: 300
+log_level: info
+mqtt:
+  server: mqtt://core-mosquitto
+  base_topic: antigravity
+  user: mqtt_user
+  password: secret_password
+```
 
-Default agent execution mode synchronized to `/data/home/.gemini/antigravity-cli/settings.json`:
+### Option: `instance_name` (required)
+
+Default: `home-assistant`
+
+Friendly machine name displayed in Google Antigravity Remote Control. Must be 1–63 characters long, start with a letter or digit, and contain only letters, digits, dots (`.`), underscores (`_`), or hyphens (`-`).
+
+### Option: `agent_mode` (required)
+
+Default: `default`
+
+Default agent execution mode written to `/data/home/.gemini/antigravity-cli/settings.json`:
 
 - `default` — Standard CLI default (stored as `""` in `settings.json`).
 - `accept-edits` — Automatically accept file edits.
 - `plan` — Start in planning mode.
 
-### `tool_permission` (default: `request-review`)
+### Option: `tool_permission` (required)
 
-Default tool approval policy synchronized to `settings.json`:
+Default: `request-review`
+
+Default tool approval policy written to `settings.json`:
 
 - `strict`
 - `request-review` (recommended safe default)
 - `proceed-in-sandbox`
 - `always-proceed`
 
-> **Note:** Your active `model` selection and any additional keys you configure in `settings.json` are always preserved across restarts.
+> **Note:** Your active `model` selection and any custom keys in `settings.json` are always preserved across restarts.
 
-### `retention_days` (default: `0`)
+### Option: `retention_days` (required)
 
-When greater than `0` (up to `365`), the daemon runs `agy conversations clean --older-than <N>d --yes` once every 24 hours to remove aged conversations and compact the summary database. Set to `0` to disable automatic cleanup.
+Default: `0` (allowed range: `0`–`365`)
 
-### `usage_poll_interval` (default: `300`)
+When greater than `0`, runs `agy conversations clean --older-than <N>d --yes` once every 24 hours to delete aged conversations and compact the summary database. Set to `0` to disable automatic cleanup.
 
-Interval in seconds between official `agy usage --json` checks published over outbound MQTT Auto-Discovery. Set to `0` to disable MQTT publishing.
+### Option: `usage_poll_interval` (required)
 
-### `mqtt` (outbound-only Auto-Discovery)
+Default: `300` (allowed range: `0`–`86400` seconds)
 
-Uses the standard MQTT configuration structure (no Home Assistant API permissions required):
+Interval in seconds between official `agy usage --json` polls published over outbound MQTT. Set to `0` to disable MQTT publishing.
 
-- `server` (default: `mqtt://core-mosquitto`) — `mqtt://host[:port]` (default port `1883`) or `mqtts://host[:port]` (default port `8883`). Leave empty to disable MQTT.
-- `ca` — Optional path or inline PEM content of the broker CA certificate.
-- `key` — Optional path to the TLS client private key file.
-- `cert` — Optional path to the TLS client certificate file.
-- `user` — Optional MQTT username.
-- `password` — Optional MQTT password (never logged and never passed into `agy`).
-- `base_topic` (default: `antigravity`) — Base topic prefix for availability, daemon status, and quota state payloads.
+### Option: `log_level` (required)
 
-When connected to Home Assistant's MQTT broker, a **Google Antigravity Remote Control** device is automatically discovered with:
+Default: `info`
 
-- `binary_sensor.antigravity_remote_control` (`connectivity`)
-- Per-model-group quota sensors (`sensor.antigravity_<bucket>_remaining` in `%` and `sensor.antigravity_<bucket>_reset` as `timestamp`, which Home Assistant automatically displays in your local timezone).
+Logging verbosity for the controller shown on the App's **Log** tab: `debug`, `info`, `warning`, or `error`.
 
-### `log_level` (default: `info`)
+### Option: `mqtt` (optional)
 
-Log verbosity for the controller daemon (`debug`, `info`, `warning`, or `error`).
+Outbound-only MQTT broker settings used to publish Home Assistant MQTT Auto-Discovery status and quota sensors.
 
-## Conversation Maintenance
+#### Option: `mqtt.server`
 
-From the **Antigravity** Ingress panel, select option **`4`** to:
+Default: `mqtt://core-mosquitto`
 
-- **List** saved conversations and disk usage (`agy conversations list`).
-- **Clean** conversations older than a chosen number of days (`agy conversations clean --older-than <N>d --yes`).
-- **Compact** idle saved conversations (`agy conversations compact --yes`).
+Broker URL in the format `mqtt://host[:port]` (default port `1883`) or `mqtts://host[:port]` (default port `8883`). Leave empty to disable MQTT.
 
-To check your official account quota usage directly from the console, choose option **`5`** (`agy usage`).
+#### Option: `mqtt.base_topic`
 
-## Security & Isolation
+Default: `antigravity`
 
-- Runs as the unprivileged `antigravity` user (UID/GID `1000`). Only the brief startup `oneshot` initializes directory ownership and permissions (`0700` on `.gemini` and `.ssh`, `0600` on `settings.json`).
-- Uses `homeassistant_api: false`, `hassio_api: false`, and zero `map:` mounts. No Home Assistant files, APIs, tokens, or MCP servers are injected.
-- Exposes zero host ports. The `ttyd` console binds strictly to loopback (`127.0.0.1:7681`) behind a non-root `nginx` Ingress gateway on port `8099` restricted to Home Assistant Supervisor (`172.30.32.2`) and local healthchecks (`127.0.0.1`).
-- Configured with a native Docker `HEALTHCHECK` against `http://127.0.0.1:8099/` and `backup_exclude` rules so logs, caches, and conversation histories do not bloat Home Assistant backups.
-- Keeps `AGY_CLI_DISABLE_AUTO_UPDATE=true` so binary upgrades happen reproducibly via SHA-512-verified container image releases.
+Base topic prefix for availability, daemon status, and quota payloads. Do not include leading or trailing slashes (`/`), spaces, or MQTT wildcards (`+`, `#`).
+
+#### Option: `mqtt.user` and `mqtt.password`
+
+Optional credentials for authenticated brokers (for example, the Mosquitto broker app). Passwords are masked in the UI and never logged.
+
+#### Option: `mqtt.ca`, `mqtt.cert`, and `mqtt.key`
+
+Optional TLS settings for `mqtts://` brokers:
+
+- `ca` — File path or inline PEM content of the broker CA certificate.
+- `cert` — File path to the client TLS certificate (for mutual TLS).
+- `key` — File path to the client TLS private key (for mutual TLS).
+
+Example TLS configuration:
+
+```yaml
+mqtt:
+  server: mqtts://broker.example.com:8883
+  base_topic: antigravity
+  ca: /data/home/certs/ca.pem
+  user: mqtt_user
+  password: secret_password
+```
+
+To disable MQTT publishing completely, either set `usage_poll_interval: 0` or leave `mqtt.server` empty:
+
+```yaml
+usage_poll_interval: 0
+```
+
+### MQTT Auto-Discovery Sensors
+
+When `mqtt.server` is configured, `usage_poll_interval` is greater than `0`, and the Home Assistant **MQTT** integration is active, a **Google Antigravity Remote Control** device is automatically discovered with the following entities (shown with default `base_topic: antigravity`):
+
+| Entity ID | Type / Unit | Description |
+| --- | --- | --- |
+| `binary_sensor.antigravity_remote_control` | `connectivity` | Online/offline status of the `agy remote-control` daemon |
+| `sensor.antigravity_gemini_weekly_remaining` | `%` | Gemini models weekly quota remaining |
+| `sensor.antigravity_gemini_weekly_reset` | `timestamp` | Next Gemini weekly quota reset time |
+| `sensor.antigravity_gemini_5h_remaining` | `%` | Gemini models 5-hour quota remaining |
+| `sensor.antigravity_gemini_5h_reset` | `timestamp` | Next Gemini 5-hour quota reset time |
+| `sensor.antigravity_3p_weekly_remaining` | `%` | Claude and GPT models weekly quota remaining |
+| `sensor.antigravity_3p_weekly_reset` | `timestamp` | Next Claude and GPT weekly quota reset time |
+| `sensor.antigravity_3p_5h_remaining` | `%` | Claude and GPT models 5-hour quota remaining |
+| `sensor.antigravity_3p_5h_reset` | `timestamp` | Next Claude and GPT 5-hour quota reset time |
+
+> **Note:** Home Assistant renders `timestamp` entities in your configured local timezone. Reset timestamps report `unknown` when a bucket is at `100%` remaining and no reset window is active.
+
+## Web UI Console
+
+The interactive console in the **Antigravity** panel provides these actions:
+
+- **`1`** — Sign in (`agy login --no-browser`) and immediately start Remote Control.
+- **`2`** — Check login and Remote Control daemon status.
+- **`3`** — Generate a Business / Team pairing link (`agy remote-control pair --no-qr`).
+- **`4`** — Conversation maintenance:
+  - List saved conversations (`agy conversations list`).
+  - Clean conversations older than N days (`agy conversations clean --older-than <N>d --yes`).
+  - Compact idle conversations (`agy conversations compact --yes`).
+- **`5`** — Show current account quota usage (`agy usage`).
+- **`6`** — Open an interactive shell inside `/data/workspace`.
 
 ## Troubleshooting
 
-- **Daemon logs "not signed in":** Open the Ingress panel and run option **`1`** (`agy login --no-browser`). The daemon checks auth status with bounded exponential backoff so it does not spam logs.
-- **Check daemon status:** Open the Ingress panel and choose option **`2`**, or check the App **Log** tab in Home Assistant.
-- **Corrupt `settings.json`:** If `settings.json` contains invalid JSON, the controller saves a timestamped backup alongside it before recreating a clean file with safe defaults.
-- **Restarting cleanly:** Stopping the App sends `SIGTERM` to the controller, which calls `agy remote-control stop` before exiting.
+- **Logs report "not signed in":** Open the Web UI and run option **`1`** (`agy login --no-browser`). The daemon retries with exponential backoff so it does not spam logs.
+- **MQTT sensors not appearing:** Verify the Home Assistant **MQTT** integration is enabled, confirm `mqtt.server`, `mqtt.user`, and `mqtt.password` match your broker, ensure `usage_poll_interval` is greater than `0`, and check the App **Log** tab (temporarily set `log_level: debug` for detailed diagnostics).
+- **Corrupt `settings.json`:** If `settings.json` is manually edited with invalid JSON, the controller saves a timestamped backup next to it before recreating a clean file with safe defaults.
+- **Clean restarts:** Stopping or restarting the App sends `SIGTERM` to the controller, which stops `agy remote-control` cleanly before exiting.
