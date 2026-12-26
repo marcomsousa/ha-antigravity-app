@@ -88,6 +88,7 @@ def test_initialize_environment_creates_layout_and_applies_ownership(
             "base_topic": "antigravity",
             "ca": "",
             "cert": "",
+            "enabled": False,
             "key": "",
             "password": "",
             "server": "",

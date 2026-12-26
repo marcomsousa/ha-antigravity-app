@@ -1,5 +1,5 @@
 name: Antigravity Remote Control
-version: "0.2.1"
+version: "0.3.0"
 slug: antigravity_remote
 description: >-
   Isolated Remote Control daemon for the official Google Antigravity CLI (agy).
@@ -32,6 +32,7 @@ options:
   usage_poll_interval: 300
   log_level: info
   mqtt:
+    enabled: false
     server: mqtt://core-mosquitto
     base_topic: antigravity
 schema:
@@ -42,6 +43,7 @@ schema:
   usage_poll_interval: int(0,86400)
   log_level: list(debug|info|warning|error)
   mqtt:
+    enabled: bool
     server: str?
     ca: str?
     key: str?

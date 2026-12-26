@@ -288,7 +288,7 @@ class RemoteControlDaemon:
         availability: str = "online",
     ) -> bool:
         """Publish outbound MQTT Auto-Discovery and state when due."""
-        if not self.config.mqtt.enabled or self.config.usage_poll_interval <= 0:
+        if not self.config.mqtt.is_active or self.config.usage_poll_interval <= 0:
             return False
 
         now = self.monotonic_fn()

@@ -42,8 +42,10 @@ def test_config_yaml_policy_invariants(repo_root: Path) -> None:
     assert config["options"]["agent_mode"] == "default"
     assert config["options"]["tool_permission"] == "request-review"
     assert config["options"]["usage_poll_interval"] == 300
+    assert config["options"]["mqtt"]["enabled"] is False
     assert config["options"]["mqtt"]["server"] == "mqtt://core-mosquitto"
     assert config["options"]["mqtt"]["base_topic"] == "antigravity"
+    assert config["schema"]["mqtt"]["enabled"] == "bool"
     assert config["schema"]["mqtt"]["password"] == "password?"
     assert "allowed_non_admin_users" not in config["options"]
     assert "per_user_chats" not in config["options"]

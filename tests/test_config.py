@@ -144,21 +144,30 @@ def test_write_runtime_config_cleans_up_temp_file_on_error(
 def test_mqtt_config_validation_and_endpoints() -> None:
     disabled = MqttConfig()
     assert disabled.enabled is False
+    assert disabled.is_active is False
     with pytest.raises(ConfigError, match="not configured"):
         _ = disabled.endpoint
 
-    plain = MqttConfig(server="mqtt://core-mosquitto")
-    assert plain.enabled is True
-    assert plain.endpoint == ("mqtt", "core-mosquitto", 1883)
+    server_only = MqttConfig(server="mqtt://core-mosquitto")
+    assert server_only.enabled is False
+    assert server_only.is_active is False
+    assert server_only.endpoint == ("mqtt", "core-mosquitto", 1883)
 
-    tls = MqttConfig(server="mqtts://broker.example.com")
+    active = MqttConfig(enabled=True, server="mqtt://core-mosquitto")
+    assert active.is_active is True
+
+    enabled_no_server = MqttConfig(enabled=True, server="")
+    assert enabled_no_server.is_active is False
+
+    tls = MqttConfig(enabled=True, server="mqtts://broker.example.com")
     assert tls.endpoint == ("mqtts", "broker.example.com", 8883)
 
-    custom = MqttConfig(server="mqtt://127.0.0.1:1884", password="secret")
+    custom = MqttConfig(enabled=True, server="mqtt://127.0.0.1:1884", password="secret")
     assert custom.endpoint == ("mqtt", "127.0.0.1", 1884)
     assert "secret" not in repr(custom)
 
     for kwargs, match in (
+        ({"enabled": "yes"}, "expected a boolean"),
         ({"server": "http://core-mosquitto"}, "scheme must be"),
         ({"server": "mqtt://"}, "missing hostname"),
         ({"server": "mqtt://host:notaport"}, "invalid port"),
@@ -180,6 +189,7 @@ def test_load_and_roundtrip_nested_mqtt_config(tmp_path: Path) -> None:
             {
                 "usage_poll_interval": 120,
                 "mqtt": {
+                    "enabled": True,
                     "server": "mqtt://core-mosquitto",
                     "user": "mqtt_user",
                     "password": "mqtt_password",
@@ -191,6 +201,8 @@ def test_load_and_roundtrip_nested_mqtt_config(tmp_path: Path) -> None:
     )
     cfg = load_config(options)
     assert cfg.usage_poll_interval == 120
+    assert cfg.mqtt.enabled is True
+    assert cfg.mqtt.is_active is True
     assert cfg.mqtt.server == "mqtt://core-mosquitto"
     assert cfg.mqtt.user == "mqtt_user"
     assert cfg.mqtt.password == "mqtt_password"

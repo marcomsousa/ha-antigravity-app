@@ -1,5 +1,21 @@
 # Home Assistant Antigravity Remote Control
 
+[![CI](https://github.com/marcomsousa/ha-antigravity-app/actions/workflows/ci.yml/badge.svg)](https://github.com/marcomsousa/ha-antigravity-app/actions/workflows/ci.yml)
+[![Release](https://github.com/marcomsousa/ha-antigravity-app/actions/workflows/release.yml/badge.svg)](https://github.com/marcomsousa/ha-antigravity-app/actions/workflows/release.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/marcomsousa/ha-antigravity-app?logo=github)](https://github.com/marcomsousa/ha-antigravity-app/releases)
+[![License: MIT](https://img.shields.io/github/license/marcomsousa/ha-antigravity-app)](LICENSE)
+[![Home Assistant App](https://img.shields.io/badge/Home%20Assistant-App-41BDF5?logo=home-assistant&logoColor=white)](https://github.com/marcomsousa/ha-antigravity-app)
+[![aarch64](https://img.shields.io/badge/aarch64-yes-brightgreen)](https://github.com/marcomsousa/ha-antigravity-app)
+[![amd64](https://img.shields.io/badge/amd64-yes-brightgreen)](https://github.com/marcomsousa/ha-antigravity-app)
+[![GHCR](https://img.shields.io/badge/GHCR-ha--antigravity--app-2496ED?logo=docker&logoColor=white)](https://github.com/marcomsousa/ha-antigravity-app/pkgs/container/ha-antigravity-app)
+[![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Dependencies](https://img.shields.io/badge/dependencies-zero%20stdlib--only-brightgreen)](pyproject.toml)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Checked with mypy](https://www.mypy-lang.org/static/mypy_badge.svg)](https://mypy-lang.org/)
+[![Last Commit](https://img.shields.io/github/last-commit/marcomsousa/ha-antigravity-app)](https://github.com/marcomsousa/ha-antigravity-app/commits/main)
+[![GitHub Issues](https://img.shields.io/github/issues/marcomsousa/ha-antigravity-app)](https://github.com/marcomsousa/ha-antigravity-app/issues)
+[![GitHub Stars](https://img.shields.io/github/stars/marcomsousa/ha-antigravity-app)](https://github.com/marcomsousa/ha-antigravity-app/stargazers)
+
 A minimal, isolated Home Assistant App (Add-on) that runs the **unmodified official Google Antigravity CLI (`agy`)** as an always-on **Remote Control** daemon so the owner can connect from any browser at [antigravity.google.com](https://antigravity.google.com) or Antigravity Mobile.
 
 [![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmarcomsousa%2Fha-antigravity-app)
@@ -36,7 +52,7 @@ All persistent state lives strictly inside the App's isolated `/data` volume (`/
 | `retention_days` | `0` | Automatically delete saved conversations older than this many days (`0` disables automatic cleanup; max `365`). |
 | `usage_poll_interval` | `300` | Interval in seconds to run official `agy usage --json` and publish outbound MQTT Auto-Discovery sensors and quota reset triggers (`scheduled_reset` / `bonus_reset`; `0` disables). |
 | `log_level` | `info` | Controller logging verbosity (`debug`, `info`, `warning`, or `error`). |
-| `mqtt` | `server: mqtt://core-mosquitto`, `base_topic: antigravity` | Optional outbound-only MQTT settings (`server`, `ca`, `key`, `cert`, `user`, `password`, `base_topic`). Defaults to port `1883` (`mqtt://`) or `8883` (`mqtts://`). |
+| `mqtt` | `enabled: false`, `server: mqtt://core-mosquitto`, `base_topic: antigravity` | Optional outbound-only MQTT settings (`enabled`, `server`, `ca`, `key`, `cert`, `user`, `password`, `base_topic`). Defaults to port `1883` (`mqtt://`) or `8883` (`mqtts://`). |
 
 ## Documentation & Troubleshooting
 

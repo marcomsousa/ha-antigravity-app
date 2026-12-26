@@ -35,6 +35,11 @@ configuration:
       Optional outbound-only MQTT broker settings used to publish Home
       Assistant Auto-Discovery quota and status sensors.
     fields:
+      enabled:
+        name: Enable MQTT
+        description: >-
+          Publish outbound-only Home Assistant MQTT Auto-Discovery status,
+          quota sensors, and quota reset triggers.
       server:
         name: Server
         description: >-

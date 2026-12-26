@@ -74,6 +74,7 @@ def _parse_mqtt_server(server: str) -> tuple[str, str, int]:
 class MqttConfig:
     """Validated outbound-only MQTT broker settings matching standard HA format."""
 
+    enabled: bool = False
     server: str = ""
     ca: str = ""
     key: str = ""
@@ -83,6 +84,10 @@ class MqttConfig:
     base_topic: str = DEFAULT_MQTT_BASE_TOPIC
 
     def __post_init__(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ConfigError(
+                f"Invalid mqtt.enabled {self.enabled!r}: expected a boolean."
+            )
         for field_name in (
             "server",
             "ca",
@@ -115,9 +120,9 @@ class MqttConfig:
             _parse_mqtt_server(server)
 
     @property
-    def enabled(self) -> bool:
-        """Return True when an MQTT broker server URL is configured."""
-        return bool(self.server.strip())
+    def is_active(self) -> bool:
+        """Return True when MQTT publishing is enabled and a server URL is set."""
+        return self.enabled and bool(self.server.strip())
 
     @property
     def endpoint(self) -> tuple[str, str, int]:
@@ -205,6 +210,7 @@ def _load_mqtt_config(raw: object) -> MqttConfig:
         raise ConfigError("Invalid mqtt option: expected a JSON object.")
     defaults = MqttConfig()
     return MqttConfig(
+        enabled=defaults.enabled if raw.get("enabled") is None else raw["enabled"],
         server=defaults.server if raw.get("server") is None else raw["server"],
         ca=defaults.ca if raw.get("ca") is None else raw["ca"],
         key=defaults.key if raw.get("key") is None else raw["key"],

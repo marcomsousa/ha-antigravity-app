@@ -455,7 +455,7 @@ def test_daemon_mqtt_publish_interval_error_and_offline(
     daemon = RemoteControlDaemon(
         AppConfig(
             usage_poll_interval=300,
-            mqtt=MqttConfig(server="mqtt://core-mosquitto"),
+            mqtt=MqttConfig(enabled=True, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",
         workspace_dir=tmp_path / "workspace",
@@ -551,7 +551,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     daemon = RemoteControlDaemon(
         AppConfig(
             usage_poll_interval=300,
-            mqtt=MqttConfig(server="mqtt://core-mosquitto"),
+            mqtt=MqttConfig(enabled=True, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",
         workspace_dir=tmp_path / "workspace",
@@ -609,7 +609,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     restarted_same = RemoteControlDaemon(
         AppConfig(
             usage_poll_interval=300,
-            mqtt=MqttConfig(server="mqtt://core-mosquitto"),
+            mqtt=MqttConfig(enabled=True, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",
         workspace_dir=tmp_path / "workspace",
@@ -645,7 +645,7 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     restarted_after_reset = RemoteControlDaemon(
         AppConfig(
             usage_poll_interval=300,
-            mqtt=MqttConfig(server="mqtt://core-mosquitto"),
+            mqtt=MqttConfig(enabled=True, server="mqtt://core-mosquitto"),
         ),
         home_dir=tmp_path / "home",
         workspace_dir=tmp_path / "workspace",
@@ -662,3 +662,19 @@ def test_daemon_quota_reset_events_persistence_and_repoll(
     evt_msgs = [(t, json.loads(p), r) for t, p, r in published[-1] if "/events/" in t]
     assert len(evt_msgs) == 2
     assert all(p["event_type"] == "scheduled_reset" and not r for _, p, r in evt_msgs)
+
+    # Disabled toggle skips MQTT even when server URL is pre-filled
+    disabled_calls: list[list[tuple[str, str, bool]]] = []
+    disabled_daemon = RemoteControlDaemon(
+        AppConfig(
+            usage_poll_interval=300,
+            mqtt=MqttConfig(enabled=False, server="mqtt://core-mosquitto"),
+        ),
+        home_dir=tmp_path / "home",
+        workspace_dir=tmp_path / "workspace",
+        settings_path=tmp_path / "settings.json",
+        runner=runner,
+        mqtt_publisher=lambda _cfg, msgs: disabled_calls.append(list(msgs)),
+    )
+    assert disabled_daemon.maybe_publish_mqtt(logged_in=True, running=True) is False
+    assert disabled_calls == []

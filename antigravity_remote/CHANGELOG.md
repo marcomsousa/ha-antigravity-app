@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Add explicit `mqtt.enabled` boolean toggle (default `false`) while keeping `server: mqtt://core-mosquitto` and `base_topic: antigravity` pre-filled so fresh installs without MQTT start with zero warnings.
+  - **Upgrade note:** If you enabled MQTT sensors on `0.2.x`, toggle **Enable MQTT** on under **Configuration → MQTT** after upgrading.
+- Add automatic Home Assistant MQTT `event` entities (`event.antigravity_quota_reset` and per-bucket `event.antigravity_<bucket>_quota_reset`) and native Device Triggers for both scheduled resets (`scheduled_reset`) and early/free Google resets (`bonus_reset`), with non-retained payloads, persistent baseline state (`usage-state.json`), broker-failure retry, and prompt post-deadline re-polling.
+- Refocus `antigravity_remote/DOCS.md` on post-install configuration, options reference, MQTT reset automation examples, and troubleshooting.
+- Add CI, release, license, architecture, GHCR, Python, zero-dependency, Ruff, and mypy badges to `README.md`.
+
 ## 0.2.1
 
 - Fix Jinja2 MQTT Discovery template syntax for bucket IDs starting with a digit (such as `3p_weekly` and `3p_5h` for Claude and GPT models) by using bracket notation (`value_json['<bucket_id>']`).

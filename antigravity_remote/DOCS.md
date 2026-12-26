@@ -4,7 +4,7 @@ Always-on Google Antigravity CLI (`agy`) Remote Control daemon for Home Assistan
 
 ## First-Time Sign-In
 
-1. Review the **Configuration** tab. The defaults work out of the box; add your MQTT username and password under `mqtt` if your broker requires authentication, or clear `mqtt.server` to disable MQTT sensors.
+1. Review the **Configuration** tab. The defaults work out of the box with zero warnings (`mqtt.enabled` defaults to `false`). If you want Home Assistant MQTT status sensors, quota sensors, and reset triggers, toggle **Enable MQTT** on and add your broker `user` and `password` under `mqtt`.
 2. Click **Start** on the **Info** tab, and optionally enable **Start on boot**, **Watchdog**, and **Show in sidebar**.
 3. Open the **Antigravity** panel in the sidebar (or click **Open Web UI** — administrator access required).
 4. In the console menu, enter **`1`** to run `agy login --no-browser`.
@@ -34,6 +34,7 @@ retention_days: 0
 usage_poll_interval: 300
 log_level: info
 mqtt:
+  enabled: false
   server: mqtt://core-mosquitto
   base_topic: antigravity
   user: mqtt_user
@@ -89,13 +90,19 @@ Logging verbosity for the controller shown on the App's **Log** tab: `debug`, `i
 
 ### Option: `mqtt` (optional)
 
-Outbound-only MQTT broker settings used to publish Home Assistant MQTT Auto-Discovery status and quota sensors.
+Outbound-only MQTT broker settings used to publish Home Assistant MQTT Auto-Discovery status sensors, quota sensors, and reset triggers.
+
+#### Option: `mqtt.enabled`
+
+Default: `false`
+
+Master toggle for outbound MQTT publishing. Leave `false` if you do not use MQTT — the App starts cleanly with zero warnings while keeping `server` and `base_topic` pre-filled. Toggle to `true` to publish Auto-Discovery sensors and reset triggers.
 
 #### Option: `mqtt.server`
 
 Default: `mqtt://core-mosquitto`
 
-Broker URL in the format `mqtt://host[:port]` (default port `1883`) or `mqtts://host[:port]` (default port `8883`). Leave empty to disable MQTT.
+Broker URL in the format `mqtt://host[:port]` (default port `1883`) or `mqtts://host[:port]` (default port `8883`). Leave empty or keep `mqtt.enabled: false` to disable MQTT.
 
 #### Option: `mqtt.base_topic`
 
@@ -119,6 +126,7 @@ Example TLS configuration:
 
 ```yaml
 mqtt:
+  enabled: true
   server: mqtts://broker.example.com:8883
   base_topic: antigravity
   ca: /data/home/certs/ca.pem
@@ -126,15 +134,16 @@ mqtt:
   password: secret_password
 ```
 
-To disable MQTT publishing completely, either set `usage_poll_interval: 0` or leave `mqtt.server` empty:
+To disable MQTT publishing completely, set `mqtt.enabled: false` (default) or `usage_poll_interval: 0`:
 
 ```yaml
-usage_poll_interval: 0
+mqtt:
+  enabled: false
 ```
 
 ### MQTT Auto-Discovery Sensors & Reset Triggers
 
-When `mqtt.server` is configured, `usage_poll_interval` is greater than `0`, and the Home Assistant **MQTT** integration is active, a **Google Antigravity Remote Control** device is automatically discovered with the following entities (shown with default `base_topic: antigravity`):
+When `mqtt.enabled` is `true`, `mqtt.server` is configured, `usage_poll_interval` is greater than `0`, and the Home Assistant **MQTT** integration is active, a **Google Antigravity Remote Control** device is automatically discovered with the following entities (shown with default `base_topic: antigravity`):
 
 | Entity ID | Type / Unit | Description |
 | --- | --- | --- |
