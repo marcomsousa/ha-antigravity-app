@@ -6,7 +6,6 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: write
   contents: write
   pull-requests: write
 
@@ -90,16 +89,19 @@ jobs:
         id: cpr
         uses: peter-evans/create-pull-request@v8.1.4
         with:
+          token: ${{ secrets.BUMP_AGY_TOKEN || secrets.GITHUB_TOKEN }}
           commit-message: "chore: bump upstream agy CLI"
           branch: automation/bump-agy
+          delete-branch: true
           title: "chore: bump upstream agy CLI"
           body: >-
             Automated weekly update of the pinned official Google Antigravity
             CLI (`agy`) release archives and SHA-512 checksums.
           labels: dependencies
 
-      - name: Run CI on the bump branch
-        if: steps.cpr.outputs.pull-request-number != ''
+      - name: Enable auto-merge on bump PR
+        if: steps.cpr.outputs.pull-request-url != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run ci.yml --ref automation/bump-agy
+          GH_TOKEN: ${{ secrets.BUMP_AGY_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
+        run: gh pr merge --auto --squash "${PR_URL}"

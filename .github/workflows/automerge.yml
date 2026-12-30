@@ -26,14 +26,3 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh pr merge --auto --squash "${PR_URL}"
-
-  bump-agy:
-    name: Automerge agy CLI bump
-    runs-on: ubuntu-24.04
-    if: github.event.pull_request.head.ref == 'automation/bump-agy'
-    steps:
-      - name: Enable auto-merge
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr merge --auto --squash "${PR_URL}"
