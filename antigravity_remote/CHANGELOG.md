@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Update pinned official Google Antigravity CLI (`agy`) from `1.6.4` to `1.6.6` with SHA-512 verification for both `amd64` and `arm64`.
+- Add Home Assistant MQTT device screenshot to `README.md`.
+- Improve CI and automated dependency bump workflows.
+
 ## 0.4.0
 
 - Change `usage_poll_interval` from seconds to **minutes** (`0`–`1440`, default **`60`** minutes) to reduce unnecessary background polling while preserving immediate post-deadline re-polling for scheduled resets (`weekly_reset` / `5h_reset`).
