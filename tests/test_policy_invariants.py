@@ -122,3 +122,52 @@ def test_no_forbidden_strings_in_repository_files(repo_root: Path) -> None:
                 offenders.append(f"{path.relative_to(repo_root)}: {forbidden}")
 
     assert offenders == [], f"Forbidden strings found: {offenders}"
+
+
+def test_release_versions_are_synchronized(repo_root: Path) -> None:
+    config = yaml.safe_load(
+        (repo_root / "antigravity_remote" / "config.yaml").read_text(encoding="utf-8")
+    )
+    version = str(config["version"])
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+
+    pyproject = tomllib.loads(
+        (repo_root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    assert pyproject["project"]["version"] == version
+
+    init_text = (repo_root / "src" / "ha_antigravity_app" / "__init__.py").read_text(
+        encoding="utf-8"
+    )
+    init_match = re.search(r'^__version__\s*=\s*"([^"]+)"$', init_text, re.MULTILINE)
+    assert init_match is not None
+    assert init_match.group(1) == version
+
+    dockerfile = (repo_root / "antigravity_remote" / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    oci_match = re.search(r'org\.opencontainers\.image\.version="([^"]+)"', dockerfile)
+    hass_match = re.search(r'io\.hass\.version="([^"]+)"', dockerfile)
+    assert oci_match is not None
+    assert hass_match is not None
+    assert oci_match.group(1) == version
+    assert hass_match.group(1) == version
+
+    changelog = (repo_root / "antigravity_remote" / "CHANGELOG.md").read_text(
+        encoding="utf-8"
+    )
+    assert re.search(rf"^## {re.escape(version)}\s*$", changelog, re.MULTILINE)
+
+
+def test_release_workflow_auto_publishes_on_config_yaml_push(repo_root: Path) -> None:
+    workflow = yaml.safe_load(
+        (repo_root / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    triggers = workflow.get("on") or workflow.get(True)
+    assert isinstance(triggers, dict)
+    assert "main" in triggers["push"]["branches"]
+    assert "antigravity_remote/config.yaml" in triggers["push"]["paths"]
+    assert "published" in triggers["release"]["types"]
+    assert {"prepare", "build", "merge", "github-release"} <= set(workflow["jobs"])
