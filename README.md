@@ -93,6 +93,10 @@ actions:
 
 See [antigravity_remote/DOCS.md](antigravity_remote/DOCS.md) for detailed configuration options, first-time sign-in, Business pairing links, quota reset automation triggers, conversation maintenance, and troubleshooting steps.
 
+## Learn More
+
+For the design decisions behind the app (isolation, Remote Control, and quota reset events), read the technical deep-dive: [Running Google Antigravity Remote Control on Home Assistant](https://www.gaap.dev/posts/ha-antigravity-app-home-assistant/).
+
 ## Supported Architectures
 
 - `aarch64` (e.g., Raspberry Pi 5 / Home Assistant OS 64-bit ARM)
