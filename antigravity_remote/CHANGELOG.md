@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- Update pinned official Google Antigravity CLI (`agy`) from `1.6.6` to `1.6.7` with SHA-512 verification for both `amd64` and `arm64`.
+- Update pinned `ghcr.io/home-assistant/base-debian:trixie` base image digest and container version labels.
+
 ## 0.4.1
 
 - Update pinned official Google Antigravity CLI (`agy`) from `1.6.4` to `1.6.6` with SHA-512 verification for both `amd64` and `arm64`.

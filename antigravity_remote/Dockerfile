@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 
-FROM ghcr.io/home-assistant/base-debian:trixie@sha256:a7e1db1748f4b3c2d5c01d680f5f85ab32bfd3a0d320d1a9647e6a74e049ed9e
+FROM ghcr.io/home-assistant/base-debian:trixie@sha256:f64ce2354b2f73aedf2ee1530034adeb35de738bec88d30693c3c4ce36c7e9a9
 
 ARG TARGETARCH
-ARG AGY_VERSION="1.6.6"
-ARG AGY_AMD64_URL="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/linux-x64/cli_linux_x64.tar.gz"
-ARG AGY_AMD64_SHA512="c094bc26f28e5fe1808ad9dc68362cb1e3d3baa02ddbc7431da85aee76a240887556cb34f412810cc953851b32e5cb9667013795d574b1bcfbb637c89f49c96a"
-ARG AGY_ARM64_URL="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/linux-arm/cli_linux_arm64.tar.gz"
-ARG AGY_ARM64_SHA512="cadbc20a94043e7fd7d0c5441bdb98f8545171e8f9aa4f6cd68656278e12d6a9b1853928e26e334133bd6f0ecf25aaa74622f2f76960ee92f308c342e648e900"
+ARG AGY_VERSION="1.6.7"
+ARG AGY_AMD64_URL="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.7-6098544143237120/linux-x64/cli_linux_x64.tar.gz"
+ARG AGY_AMD64_SHA512="2de21550d8eebf98b21e7c5bbb430dadece3dc66a1ae021cab3feeab2fe42b76fc5729f446f4d7158f645225034b78465dcbdbcda4b7cab20500744de58fba6b"
+ARG AGY_ARM64_URL="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.7-6098544143237120/linux-arm/cli_linux_arm64.tar.gz"
+ARG AGY_ARM64_SHA512="07912ba513449f8804faf28dccf258482a104121f1c661f517f61dba1518533abcccef3451ef7b0463648a7260745ef2f088964a1c2de82d9727aacbab57eddd"
 ARG TTYD_VERSION="1.7.7"
 ARG TTYD_AMD64_SHA256="8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55"
 ARG TTYD_ARM64_SHA256="b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165"
@@ -111,7 +111,7 @@ LABEL org.opencontainers.image.title="Antigravity Remote Control" \
       org.opencontainers.image.description="Isolated Home Assistant App running the unmodified official Google Antigravity CLI (agy) in Remote Control mode." \
       org.opencontainers.image.source="https://github.com/marcomsousa/ha-antigravity-app" \
       org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.version="0.2.1" \
-      io.hass.version="0.2.1" \
+      org.opencontainers.image.version="0.4.2" \
+      io.hass.version="0.4.2" \
       io.hass.type="addon" \
       io.hass.arch="aarch64|amd64"
