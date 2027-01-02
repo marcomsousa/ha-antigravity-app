@@ -170,4 +170,10 @@ def test_release_workflow_auto_publishes_on_config_yaml_push(repo_root: Path) ->
     assert "main" in triggers["push"]["branches"]
     assert "antigravity_remote/config.yaml" in triggers["push"]["paths"]
     assert "published" in triggers["release"]["types"]
-    assert {"prepare", "build", "merge", "github-release"} <= set(workflow["jobs"])
+    assert {
+        "prepare",
+        "build",
+        "merge",
+        "github-release",
+        "sync-catalog",
+    } <= set(workflow["jobs"])

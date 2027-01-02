@@ -18,7 +18,7 @@
 
 A minimal, isolated Home Assistant App (Add-on) that runs the **unmodified official Google Antigravity CLI (`agy`)** as an always-on **Remote Control** daemon so the owner can connect from any browser at [antigravity.google.com](https://antigravity.google.com) or Antigravity Mobile.
 
-[![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmarcomsousa%2Fha-antigravity-app)
+[![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmarcomsousa%2Fha-apps)
 
 ## Google Antigravity Policy Compliance
 
@@ -35,8 +35,9 @@ All persistent state lives strictly inside the App's isolated `/data` volume (`/
 
 1. Click the **Add repository** badge above, or in Home Assistant open **Settings → Apps → App Store → ⋮ → Repositories** and add:
    ```text
-   https://github.com/marcomsousa/ha-antigravity-app
+   https://github.com/marcomsousa/ha-apps
    ```
+   *(The standalone repository URL `https://github.com/marcomsousa/ha-antigravity-app` also remains supported for existing installations.)*
 2. Install **Antigravity Remote Control** and start the App.
 3. Open the **Antigravity** Ingress panel in the Home Assistant sidebar (admin only).
 4. Choose option **`1`** (`agy login --no-browser`) to complete your one-time Google sign-in.
